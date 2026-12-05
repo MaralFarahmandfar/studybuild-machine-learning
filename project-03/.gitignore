@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Dataset
+data/*
+!data/README.md
+
+# Model weights
+*.h5
+*.keras
+*.weights.h5
+*.ckpt
+
+# Results generated during experiments
+results/figures/*
+!results/figures/.gitkeep
+
+# Environment files
+.env
