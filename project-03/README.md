@@ -1,7 +1,7 @@
 # 🛰️ EuroSAT Land-Use Classification
 
 > **Deep Learning · Computer Vision · Remote Sensing**  
-> From a hand-built CNN to transfer learning: comparing several architectures and training strategies on Sentinel-2 satellite imagery using **Keras 3 with the PyTorch backend**.
+> From a hand-built CNN to transfer learning: comparing several architectures and training strategies on Sentinel-2 satellite imagery using **Keras 3** and **PyTorch data utilities**.
 
 ---
 
@@ -38,7 +38,7 @@ project-03/
 │   ├── train/                              # 18,900 training images (70%)
 │   ├── val/                                #  4,050 validation images (15%)
 │   ├── test/                               #  4,050 test images (15%)
-│   
+│   └── README.md                           # Dataset documentation & setup instructions
 ├── notebooks/
 │   └── notebooks01_data_exploration.ipynb  # Phase 1 exploratory notebook with full outputs
 ├── results/
@@ -73,8 +73,6 @@ Alternatively, open and inspect the documented notebook:
 ```text
 notebooks/notebooks01_data_exploration.ipynb
 ```
-
-> **Backend Note:** `os.environ["KERAS_BACKEND"] = "torch"` is set before importing Keras so Keras 3 runs on top of PyTorch while using `torchvision.datasets.ImageFolder`, `torchvision.transforms.v2`, and PyTorch `DataLoader`.
 
 ---
 
@@ -174,3 +172,44 @@ Running `src/main.py` saves all Phase 1 plots to `results/figures/`:
 ---
 
 ## 🔜 Next Step — Phase 2: CNN Architecture (Handoff for Next Contributor)
+
+> **Note to the next contributor:** Phase 1 (Data Preparation, EDA, Preprocessing, and DataLoaders) is complete. Please build **Phase 2 (Baseline CNN Architecture)** on top of the existing `src/` pipeline and **update this `README.md`** once your phase is complete.
+
+### Ready-to-Use Inputs from Phase 1
+You can import the prepared pipeline directly without modifying the data split or preprocessing logic:
+```python
+from src.preprocessing import get_transforms
+from src.data_loader import create_datasets, create_dataloaders
+
+train_transform, eval_transform = get_transforms()
+train_ds, test_ds, val_ds = create_datasets(train_transform, eval_transform)
+train_loader, val_loader, test_loader = create_dataloaders(train_ds, val_ds, test_ds)
+```
+- **Input shape:** `(64, 64, 3)` (`float32`, normalized, channels-last)
+- **Number of classes:** `10` (alphabetical index order: `AnnualCrop = 0` … `SeaLake = 9`)
+- **Batch size:** `32` (`val_loader` and `test_loader` preserve sample order for evaluation)
+
+### Phase 2 Checklist (Baseline CNN)
+- [ ] Add model definition module (e.g., `src/model.py`) and training script (e.g., `src/train.py`)
+- [ ] Add baseline CNN notebook under `notebooks/` (e.g., `02_baseline_cnn.ipynb`)
+- [ ] Build a clean baseline CNN from scratch using Keras 3 (`Conv2D`, `MaxPooling2D`, `Flatten`/`GlobalAveragePooling2D`, `Dense`)
+- [ ] Train on `train_loader`, monitor on `val_loader`, and save training curves & checkpoints to `results/`
+- [ ] Keep `test_loader` untouched until final evaluation (Phase 5)
+- [ ] **Update this `README.md`:**
+  - Mark **Phase 2** as `✅ Completed` in the Roadmap table
+  - Update the **Project Directory Structure** with newly added files/notebooks
+  - Fill in the **Phase 2 Results** section below (architecture summary, hyperparameters, training/validation accuracy & loss)
+
+### 📊 Phase 2: Baseline CNN Results *(To Be Completed)*
+- **Architecture Summary:** *TBD*
+- **Loss / Optimizer / Learning Rate / Epochs:** *TBD*
+- **Best Validation Accuracy / Loss:** *TBD*
+- **Key Observations (Overfitting / Underfitting):** *TBD*
+
+---
+
+## ⏳ Upcoming Phases *(To Be Updated as Completed)*
+
+- **Phase 3 — Model Optimization:** *TBD (Dropout, BatchNorm, depth/width experiments, optimizer & LR schedule)*
+- **Phase 4 — Transfer Learning:** *TBD (MobileNetV2 frozen feature extractor + fine-tuning)*
+- **Phase 5 — Final Evaluation & Comparison:** *TBD (Test-set Accuracy, Precision, Recall, F1-score, confusion matrices, and misclassified sample analysis across all models)*
