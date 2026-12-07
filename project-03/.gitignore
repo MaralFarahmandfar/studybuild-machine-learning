@@ -22,7 +22,7 @@ data/*
 *.ckpt
 
 # Results generated during experiments
-results/figures/*
+#results/figures/*
 !results/figures/.gitkeep
 
 # Environment files
