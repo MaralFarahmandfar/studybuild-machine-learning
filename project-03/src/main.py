@@ -2,9 +2,7 @@
 Main entry point for Phase 1: EuroSAT data preparation, EDA, and preprocessing pipeline.
 """
 
-import os
 
-os.environ["KERAS_BACKEND"] = "torch"
 
 from data_loader import (
     download_and_split_data,
