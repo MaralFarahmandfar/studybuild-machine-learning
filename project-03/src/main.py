@@ -47,7 +47,7 @@ def main():
 
     train, val, test = create_datasets(train_transform, eval_transform)
 
-    train_loader, val_loader, test_loader = create_dataloaders(train, val, test)
+    train_loader, val_loader, test_loader = create_dataloaders(train, val, test , batch_size=32)
 
     return train_loader, val_loader, test_loader
 
