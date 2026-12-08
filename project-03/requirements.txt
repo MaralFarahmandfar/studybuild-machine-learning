@@ -1,7 +1,11 @@
 tensorflow
 numpy
 pandas
-matplotlib
+matplotlib>=3.9
 seaborn
 scikit-learn
 Pillow
+torch
+torchvision>=0.16
+requests
+opencv-python

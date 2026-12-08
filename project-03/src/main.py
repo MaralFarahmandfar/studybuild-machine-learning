@@ -5,7 +5,7 @@ Main entry point for Phase 1: EuroSAT data preparation, EDA, and preprocessing p
 
 
 from data_loader import (
-    download_and_split_data,
+    DatasetManager,
     create_datasets,
     create_dataloaders,
 )
@@ -20,13 +20,14 @@ from eda import (
     plot_most_similar_pairs,
     analyze_image_characteristics,
 )
-from preprocessing import get_transforms
+from preprocessing import  Preprocessor
 
 
 def main():
     """Run the complete Phase 1 workflow: download/split, EDA, preprocessing, and DataLoaders."""
     # 1. Download and split the dataset into train / val / test partitions.
-    download_and_split_data()
+    DatasetManager().download_and_split_data()
+
 
     # 2. Exploratory data analysis and validation.
     classes = plot_class_distribution()
@@ -40,8 +41,12 @@ def main():
     analyze_image_characteristics(classes)
 
     # 3. Build preprocessing transforms, datasets, and batched DataLoaders.
-    train_transform, eval_transform = get_transforms()
-    train, test, val = create_datasets(train_transform, eval_transform)
+
+    preprocessor = Preprocessor()
+    train_transform, eval_transform = preprocessor.get_transforms()
+
+    train, val, test = create_datasets(train_transform, eval_transform)
+
     train_loader, val_loader, test_loader = create_dataloaders(train, val, test)
 
     return train_loader, val_loader, test_loader

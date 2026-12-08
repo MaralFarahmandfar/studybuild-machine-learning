@@ -12,6 +12,30 @@ from PIL import Image
 from config import data, train_dir, figures_dir
 
 
+def list_images(folder, pattern="*.jpg"):
+    """Return image paths under ``folder`` or raise a clear error if none exist."""
+    if not folder.exists():
+        raise FileNotFoundError(
+            f"Directory not found: {folder}. Run DatasetManager().download_and_split_data() first."
+        )
+    paths = list(folder.glob(pattern))
+    if not paths:
+        raise FileNotFoundError(f"No images matching '{pattern}' in {folder}.")
+    return paths
+
+
+def get_classes():
+    """Return sorted class names from train_dir or raise a clear error."""
+    if not train_dir.exists():
+        raise FileNotFoundError(
+            f"Directory not found: {train_dir}. Run DatasetManager().download_and_split_data() first."
+        )
+    classes = sorted(p.name for p in train_dir.iterdir() if p.is_dir())
+    if not classes:
+        raise FileNotFoundError(f"No class folders found in {train_dir}.")
+    return classes
+
+
 def plot_class_distribution():
     """
     Plot a stacked bar chart of image counts per class across train, val, and test splits.
@@ -26,7 +50,7 @@ def plot_class_distribution():
     figures_dir.mkdir(parents=True, exist_ok=True)
 
     # Retrieve class labels in a deterministic order and define the dataset partitions to visualize.
-    classes = sorted(p.name for p in train_dir.iterdir() if p.is_dir())
+    classes = get_classes()
     splits = ("train", "val", "test")
 
     # Initialize cumulative counts for the stacked bar chart.
@@ -35,7 +59,7 @@ def plot_class_distribution():
     plt.figure(figsize=(12, 6))
 
     for split in splits:
-        counts = np.array([len(list((data / split / c).glob("*.jpg"))) for c in classes])
+        counts = np.array([len(list_images(data / split / c)) for c in classes])
 
         bars = plt.bar(classes, counts, bottom=bottom, label=split)
 
@@ -68,15 +92,12 @@ def plot_random_sample():
     """
     figures_dir.mkdir(parents=True, exist_ok=True)
 
-    image_path_list = list(data.glob("*/*/*.jpg"))
-
+    image_path_list = list_images(train_dir, "*/*.jpg")
     random_image_path = random.choice(image_path_list)
-
     image_class = random_image_path.parent.stem
 
-    img = Image.open(random_image_path)
-
-    img_as_array = np.asarray(img)
+    with Image.open(random_image_path) as img:
+        img_as_array = np.asarray(img)
 
     # Visualize a randomly sampled image and inspect its class label and dimensions.
     plt.figure(figsize=(10, 7))
@@ -96,17 +117,18 @@ def plot_one_image_per_class():
     figures_dir.mkdir(parents=True, exist_ok=True)
 
     # Derive deterministic class ordering from the training split.
-    classes = sorted(p.name for p in train_dir.iterdir() if p.is_dir())
+    classes = get_classes()
 
     # Fixed 2x5 grid assumes 10 classes; extra classes are silently truncated by zip()
     fig, axes = plt.subplots(2, 5, figsize=(15, 6))
 
     for ax, cls in zip(axes.flat, classes):
-        img_path = random.choice(list((train_dir / cls).glob("*.jpg")))
-        img = Image.open(img_path)
+        img_path = random.choice(list_images(train_dir / cls))
+        with Image.open(img_path) as img:
+            img_arr = np.asarray(img)
 
-        ax.imshow(img)
-        ax.set_title(f"{cls}\n{np.asarray(img).shape}")
+        ax.imshow(img_arr)
+        ax.set_title(f"{cls}\n{img_arr.shape}")
         ax.axis(False)
 
     plt.tight_layout()
@@ -122,10 +144,9 @@ def check_size_and_mode_consistency():
     for split in ("train", "val", "test"):
         sizes = {}
 
-        for p in (data / split).glob("*/*.jpg"):
+        for p in list_images(data / split, "*/*.jpg"):
             with Image.open(p) as im:
                 key = (im.size, im.mode)
-
                 sizes[key] = sizes.get(key, 0) + 1
 
         print(split, sizes)
@@ -138,7 +159,9 @@ def check_integrity():
     # Collect files that fail integrity, content, or format validation.
     bad_files, blank_files, odd_files = [], [], []
 
-    for p in data.glob("*/*/*.jpg"):
+    paths = [p for split in ("train", "val", "test") for p in list_images(data / split, "*/*.jpg")]
+
+    for p in paths:
         try:
             with Image.open(p) as im:
                 im.verify()
@@ -184,10 +207,11 @@ def compute_color_histograms(classes):
     hists = {}
     for cls in classes:
         h = np.zeros(3 * BINS)
-        paths = list((train_dir / cls).glob("*.jpg"))
+        paths = list_images(train_dir / cls)
 
         for p in paths:
-            arr = np.asarray(Image.open(p))
+            with Image.open(p) as im:
+                arr = np.asarray(im)
 
             for c in range(3):
                 h[c*BINS:(c+1)*BINS] += np.histogram(arr[..., c], bins=BINS, range=(0, 256))[0]
@@ -276,10 +300,11 @@ def compare_classes(cls_a, cls_b, n=6, title=None, save_name=None):
     fig, axes = plt.subplots(2, n, figsize=(2.2 * n, 5.5))
 
     for row, cls in enumerate((cls_a, cls_b)):
-        paths = random.sample(list((train_dir / cls).glob("*.jpg")), n)
+        paths = random.sample(list_images(train_dir / cls), n)
 
         for ax, p in zip(axes[row], paths):
-            ax.imshow(Image.open(p))
+            with Image.open(p) as im:
+                ax.imshow(np.asarray(im))
             ax.axis(False)
 
         axes[row][0].set_title(cls, loc="left", pad=8)
@@ -331,8 +356,10 @@ def analyze_image_characteristics(classes):
     for cls in classes:
         e, b, c, s = [], [], [], []
 
-        for p in (train_dir / cls).glob("*.jpg"):
+        for p in list_images(train_dir / cls):
             gray = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
+            if gray is None:
+                raise ValueError(f"Could not read image: {p}")
 
             e.append((cv2.Canny(gray, 50, 150) > 0).mean())
             b.append(gray.mean())

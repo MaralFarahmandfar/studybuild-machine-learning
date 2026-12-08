@@ -13,9 +13,7 @@ env/
 
 # Dataset
 data/
-!data/
-data/*.zip
-data/*/
+
 !data/README.md
 
 # Model weights
