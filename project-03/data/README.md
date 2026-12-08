@@ -51,7 +51,7 @@ python src/main.py
 Or invoke the dataset manager directly in Python:
 
 ```python
-from src.data_loader import DatasetManager
+from data_loader import DatasetManager
 
 DatasetManager().download_and_split_data()
 ```

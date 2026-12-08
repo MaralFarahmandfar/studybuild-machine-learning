@@ -7,6 +7,7 @@ import random
 import shutil
 import zipfile
 import requests
+import torch
 from torchvision import datasets
 from torch.utils.data import DataLoader
 from config import data, zip_path, src_dir, train_dir, val_dir, test_dir, URL
@@ -230,7 +231,7 @@ def create_datasets(train_transform, eval_transform):
     return train, val, test
 
 
-def create_dataloaders(train, val, test, batch_size=32):
+def create_dataloaders(train, val, test, batch_size=32 , seed = 42):
     """
     Create PyTorch DataLoaders for training, validation, and test datasets.
 
@@ -250,8 +251,11 @@ def create_dataloaders(train, val, test, batch_size=32):
     tuple
         A tuple ``(train_loader, val_loader, test_loader)`` of ``DataLoader`` instances.
     """
+
+    torch.manual_seed(seed)
+    g = torch.Generator().manual_seed(seed)
     # Configure batched data loading, shuffling training samples while preserving evaluation order.
-    train_loader = DataLoader(train, batch_size=batch_size, shuffle=True)
+    train_loader = DataLoader(train, batch_size=batch_size, shuffle=True , generator = g)
     val_loader = DataLoader(val, batch_size=batch_size, shuffle=False)
     test_loader = DataLoader(test, batch_size=batch_size, shuffle=False)
 

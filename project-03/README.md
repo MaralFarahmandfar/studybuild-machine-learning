@@ -178,12 +178,12 @@ Running `src/main.py` saves all Phase 1 plots to `results/figures/`:
 ### Ready-to-Use Inputs from Phase 1
 You can import the prepared pipeline directly without modifying the data split or preprocessing logic:
 ```python
-from src.preprocessing import Preprocessor
-from src.data_loader import create_datasets, create_dataloaders
+from preprocessing import Preprocessor
+from data_loader import create_datasets, create_dataloaders
 
 train_transform, eval_transform = Preprocessor().get_transforms()
-train_ds, val_ds, test_ds = create_datasets(train_transform, eval_transform)
-train_loader, val_loader, test_loader = create_dataloaders(train_ds, val_ds, test_ds)
+train, val, test = create_datasets(train_transform, eval_transform)
+train_loader, val_loader, test_loader = create_dataloaders(train, val, test)
 ```
 - **Input shape:** `(64, 64, 3)` (`float32`, normalized, channels-last)
 - **Number of classes:** `10` (alphabetical index order: `AnnualCrop = 0` … `SeaLake = 9`)
