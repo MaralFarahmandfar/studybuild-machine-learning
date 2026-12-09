@@ -2,7 +2,7 @@
 __pycache__/
 *.py[cod]
 *.pyo
-
+.idea
 # Jupyter
 .ipynb_checkpoints/
 
@@ -12,7 +12,8 @@ venv/
 env/
 
 # Dataset
-data/*
+data/
+
 !data/README.md
 
 # Model weights
@@ -22,7 +23,7 @@ data/*
 *.ckpt
 
 # Results generated during experiments
-results/figures/*
+#results/figures/*
 !results/figures/.gitkeep
 
 # Environment files
