@@ -40,7 +40,7 @@ project-03/
 │   ├── test/                               #  4,050 test images (15%) — untouched until Phase 5
 │   └── README.md                           # Dataset documentation & setup instructions
 ├── models/                                 # Phase 2 deliverables (final model + history)
-│   ├── final_model.keras                   # Final baseline CNN (Adagrad, lr=0.06, 28 epochs, seed 100)
+│   ├── final_model.keras                   # Final baseline CNN (Adam, lr=0.001, 23 epochs, seed 100)
 │   ├── final_model_info.json               # Settings and validation scores of the final model
 │   └── baseline_history.csv                # Per-epoch loss / accuracy of the final run
 ├── notebooks/
@@ -84,7 +84,7 @@ python src/main.py
 python src/train.py --seeds 42 43
 ```
 Useful options: `--epochs` (stages 1–2, default `10`), `--max-epochs` (stage 3, default `30`), `--batch-size` (default `32`), `--no-lr-tuning` (faster but less fair: one shared learning rate for all optimizers).  
-A GPU is strongly recommended: the full search trains **~40 networks** (≈ 31 s per epoch on a Kaggle GPU).
+A GPU is strongly recommended: the full search trains about **30 networks (≈ 390 epochs in total)**, roughly 4 hours on a Kaggle dual-GPU session (≈ 31–37 s per epoch).
 
 ### 4. Explore the Notebooks
 ```text
@@ -245,17 +245,18 @@ Input 64×64×3
 | Mean ± std over several seeds where possible | Measures seed-to-seed noise |
 | Differences below the **noise floor** (≈ 0.45 points for 4,050 images, or the seed std if larger) count as ties; ties are broken by **lower validation loss** | Avoids crowning a winner on noise |
 | Last-epoch weights, no checkpoint picked on validation | No selection on the evaluation split |
-| Finished runs are cached in `results/experiments/histories` | An interrupted session can resume |
+| If the best learning rate lands on the edge of its grid, the grid is **extended automatically** (up to two more points) | The optimum is bracketed, not assumed |
+| Finished runs are cached in `results/experiments/histories`; the cache key contains the architecture name, optimizer, learning rate, seed and epochs | An interrupted session can resume, and Phase 3 models cannot collide with baseline runs |
 
 The search has three stages, followed by a final training on **fresh seeds** (`100, 101, 102`) that were never used while searching.
 
-### 3. Reference Run — Default Settings
+### 3. Reference Run — Common Default Settings
 
 Before any search, the baseline was trained with a common default (**Adam, lr = 0.001, 10 epochs, seed 42**):
 
 | Validation accuracy (last epoch) | Mean of last 3 epochs | Macro F1 | Wrong images |
 | :---: | :---: | :---: | :---: |
-| `0.9190` | `0.9188` | `0.9173` | `328 / 4,050` |
+| `0.9163` | `0.9174` | `0.9137` | `339 / 4,050` |
 
 ### 4. Stage 1 — Optimizer Comparison (`Compare_Optimizers`)
 
@@ -263,95 +264,102 @@ Six optimizers × three learning rates each (**18 runs**, 1 seed, 10 epochs). Ev
 
 | Rank | Optimizer | Best LR | Val. Accuracy | Val. Loss | Note |
 | :---: | :--- | :---: | :---: | :---: | :--- |
-| 🥇 | **Adagrad** | `0.03` | **`0.9098`** | `0.2520` | Winner (tied with AdamW, lower loss); best LR at grid edge |
-| 2 | AdamW | `0.001` | `0.9071` | `0.2783` | Inside the noise floor of the top row |
-| 3 | Adam | `0.001` | `0.9042` | `0.2757` | |
-| 4 | RMSprop | `0.0003` | `0.8851` | `0.3335` | |
-| 5 | SGD + momentum (0.9) | `0.01` | `0.8826` | `0.3493` | `lr = 0.03` diverges to `0.733` |
-| 6 | SGD | `0.1` | `0.8647` | `0.3994` | Best LR at grid edge (may be under-tuned) |
+| 🥇 | **Adam** | `0.001` | **`0.9133`** | `0.2542` | Winner (tied with AdamW, lower loss) |
+| 2 | AdamW | `0.001` | `0.9101` | `0.2616` | Inside the noise floor of the top row |
+| 3 | RMSprop | `0.001` | `0.9012` | `0.3258` | Best LR at grid edge (may be under-tuned) |
+| 4 | Adagrad | `0.03` | `0.8982` | `0.2860` | Best LR at grid edge (may be under-tuned) |
+| 5 | SGD + momentum (0.9) | `0.003` | `0.8882` | `0.3137` | `lr = 0.01` is tied (0.8886); `lr = 0.03` diverges to `0.698` |
+| 6 | SGD | `0.03` | `0.8716` | `0.3881` | |
 
-- Spread between best and worst optimizer: **4.5 percentage points**.
-- **Adagrad and AdamW are statistically tied** (noise floor 0.45 points); Adagrad was chosen because of its lower validation loss.
-- Adagrad's best value was at the grid edge, which is exactly why Stage 2 searches a wider range around it.
+- Spread between best and worst optimizer: **4.2 percentage points**; noise floor of this stage: **0.44 points**.
+- **Adam and AdamW are statistically tied**; Adam was chosen because of its lower validation loss.
+- Stage 1 uses a single seed. Since several optimizers sit within about one noise floor of each other, only the gap between the Adam-like methods and plain SGD / SGD + momentum is clearly larger than noise.
 
 ### 5. Stage 2 — Learning-Rate Tuning (`Tune_Learning_Rate`)
 
-Stage-1 learning rate × `{0.3, 0.5, 1, 2, 3}` for Adagrad, **2 seeds** (42, 43), 10 epochs:
+Stage-1 learning rate × `{0.3, 0.5, 1, 2, 3}` for Adam, **2 seeds** (42, 43), 10 epochs:
 
 | Learning Rate | Val. Accuracy (mean) | Std over seeds | Val. Loss | Tied with top |
 | :---: | :---: | :---: | :---: | :---: |
-| `0.009` | `0.8258` | `0.0448` | `0.5157` | ❌ |
-| `0.015` | `0.8740` | `0.0001` | `0.3576` | ❌ |
-| `0.03` | `0.9040` | `0.0081` | `0.2733` | ❌ |
-| **`0.06`** | **`0.9121`** | `0.0002` | **`0.2584`** | ✅ |
-| `0.09` | `0.8885` | `0.0048` | `0.3264` | ❌ |
+| `0.0003` | `0.8900` | `0.0064` | `0.3173` | ❌ |
+| `0.0005` | `0.9049` | `0.0031` | `0.2731` | ❌ |
+| **`0.001`** | **`0.9111`** | `0.0031` | **`0.2586`** | ✅ |
+| `0.002` | `0.8953` | `0.0087` | `0.3153` | ❌ |
+| `0.003` | `0.8749` | `0.0055` | `0.3715` | ❌ |
 
-**Best learning rate: `0.06`.** It lies strictly **inside** the grid, so the optimum is bracketed on both sides.
+**Best learning rate: `0.001`** (unchanged from Stage 1). It lies strictly **inside** the grid, so the optimum is bracketed on both sides and no grid extension was needed.
 
 ### 6. Stage 3 — Number of Epochs (`Study_Epochs`)
 
-One long run (**30 epochs**, Adagrad, lr = 0.06, 2 seeds). With a constant learning rate, a run of *E* epochs equals the first *E* epochs of a longer run, so one long run answers the question. The chosen epoch is the one with the **lowest smoothed (3-epoch) seed-averaged validation loss**:
+One long run (**30 epochs**, Adam, lr = 0.001, 2 seeds). With a constant learning rate, a run of *E* epochs equals the first *E* epochs of a longer run, so one long run answers the question. The chosen epoch is the one with the **lowest smoothed (3-epoch) seed-averaged validation loss**:
 
-- Lowest smoothed validation loss at **epoch 28** (≈ 0.177); smoothed validation accuracy also peaks at epoch 28 (≈ 94.5 %).
-- Validation loss starts to rise again afterwards, so training longer would only overfit → **28 epochs**.
+- Lowest smoothed validation loss at **epoch 23** (≈ 0.21); the smoothed validation accuracy peaks slightly later, at epoch 28.
+- Training loss keeps falling while validation loss stops improving and fluctuates more, so training longer would mainly add overfitting → **23 epochs**.
 
 ### 7. Final Model
 
-Trained with **Adagrad · lr = 0.06 · 28 epochs** on three fresh seeds. The first seed is the saved final model; the other two only measure how much the result depends on luck.
+Trained with **Adam · lr = 0.001 · 23 epochs** on three fresh seeds, keeping last-epoch weights. The first seed is the saved final model (`models/final_model.keras`); the other two only measure how much the result depends on luck.
 
-| Seed | Validation Accuracy |
-| :---: | :---: |
-| **100** *(saved model)* | **`0.9496`** |
-| 101 | `0.9427` |
-| 102 | `0.9415` |
-| **Mean ± std** | **`0.9446 ± 0.0044`** |
+| Seed | Val. Accuracy (last epoch) | Val. Accuracy (mean of last 3 epochs) |
+| :---: | :---: | :---: |
+| **100** *(saved model)* | `0.9269` | `0.9316` |
+| 101 | `0.9343` | `0.9343` |
+| 102 | `0.9321` | `0.9300` |
+| **Mean ± std** | **`0.9311 ± 0.0038`** | **`0.9320 ± 0.0022`** |
+
+- The **safer number to quote** is the mean of the last 3 epochs over 3 seeds: **93.20 % ± 0.22**, because a single last epoch can be lucky or unlucky.
+- The saved model (seed 100) is the *lowest* of the three seeds (92.69 %); the seed-mean is the fair reference for later phases.
 
 > ⚠️ These scores are **slightly optimistic**: the settings were chosen on the same validation split. The unbiased estimate comes from the test split in Phase 5.
 
-### 8. Baseline Default vs. Final Model (Validation Split)
+### 8. Default Run vs. Final Model (Validation Split)
 
-| Metric | Default (Adam, lr=0.001, 10 ep) | Final (Adagrad, lr=0.06, 28 ep) |
+| Metric | Default (Adam, lr=0.001, 10 ep) | Final saved model (Adam, lr=0.001, 23 ep) |
 | :--- | :---: | :---: |
-| Validation accuracy | `0.9190` | **`0.9496`** |
-| Macro F1 | `0.9173` | **`0.9481`** |
-| Validation loss (last epoch) | `0.2436` | **`0.1705`** |
-| Train accuracy (last epoch) | `0.9166` | `0.9661` |
-| Accuracy gap (train − val) | `−0.0024` | `+0.0165` |
-| Misclassified images | `328` | **`204`** |
+| Validation accuracy | `0.9163` | **`0.9269`** |
+| Macro F1 | `0.9137` | **`0.9245`** |
+| Validation loss (last epoch) | `0.2518` | **`0.2386`** |
+| Train accuracy (last epoch) | `0.9191` | `0.9494` |
+| Accuracy gap (train − val) | `+0.0028` | `+0.0225` |
+| Misclassified images | `339` | **`296`** |
 
-- **+3.06 points** accuracy and **124 fewer wrong images**. This is far above the ≈ 0.5-point noise floor, so the gain is reliable (the default run uses one seed; the final-model mean over 3 seeds is `0.9446`, i.e. still +2.6 points).
-- **Fitting behaviour:** the default run stops while still improving (train ≈ validation → *under-trained*); the final model shows a **mild** generalization gap (+1.65 points accuracy), the first sign of overfitting that Dropout / BatchNorm / augmentation tuning in Phase 3 should address. Training accuracy is measured *with* augmentation, so it is slightly pessimistic.
+- The search **confirmed the common default** (Adam, lr = 0.001) as the best optimizer / learning rate; the improvement comes from **training longer** (10 → 23 epochs).
+- Gain: **+1.06 points** for the saved model (−43 wrong images) and about **+1.5 points** for the 3-seed mean (93.11–93.20 % vs 91.63–91.74 %). This is above the ≈ 0.5-point noise floor but modest. The default run uses a single seed, and the same configuration (Adam, lr = 0.001, seed 42, 10 epochs) scored 91.63 % in the reference run and 92.22 % in Stage 1 (last epoch), which shows the size of run-to-run noise.
+- **Fitting behaviour:** the default run stops while still improving (train ≈ validation → *under-trained*). The final model shows a clearly larger generalization gap (**+2.25 points** accuracy) — the first sign of overfitting that Dropout / BatchNorm / augmentation tuning in Phase 3 should address. Training accuracy is measured *with* augmentation, so it is slightly pessimistic.
 
-### 9. Per-Class Analysis (Final Model, Validation Split)
+### 9. Per-Class Analysis (Final Saved Model, Validation Split)
 
-| Class | Precision | Recall | F1 | Baseline F1 | Δ F1 |
+| Class | Precision | Recall | F1 | Default F1 | Δ F1 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `AnnualCrop` | 0.955 | 0.944 | 0.950 | 0.930 | +0.020 |
-| `Forest` | 0.976 | 0.993 | 0.985 | 0.957 | +0.028 |
-| `HerbaceousVegetation` | 0.945 | 0.871 | 0.906 | 0.840 | **+0.066** |
-| `Highway` | 0.941 | 0.941 | 0.941 | 0.870 | **+0.071** |
-| `Industrial` | 0.975 | 0.952 | 0.964 | 0.958 | +0.006 |
-| `Pasture` | 0.927 | 0.930 | 0.928 | 0.912 | +0.016 |
-| `PermanentCrop` | 0.835 | 0.947 | **0.888** | 0.837 | +0.051 |
-| `Residential` | 0.978 | 0.989 | 0.983 | 0.978 | +0.005 |
-| `River` | 0.954 | 0.939 | 0.946 | 0.904 | +0.042 |
-| `SeaLake` | 1.000 | 0.980 | **0.990** | 0.987 | +0.003 |
+| `AnnualCrop` | 0.936 | 0.940 | 0.938 | 0.912 | +0.026 |
+| `Forest` | 0.971 | 0.967 | 0.969 | 0.914 | +0.055 |
+| `HerbaceousVegetation` | 0.881 | 0.889 | 0.885 | 0.887 | −0.002 |
+| `Highway` | 0.869 | 0.941 | 0.904 | 0.915 | −0.011 |
+| `Industrial` | 0.916 | 0.965 | 0.940 | 0.954 | −0.014 |
+| `Pasture` | 0.959 | 0.860 | 0.907 | 0.840 | **+0.067** |
+| `PermanentCrop` | 0.891 | 0.832 | **0.861** | 0.856 | +0.005 |
+| `Residential` | 0.988 | 0.933 | 0.960 | 0.977 | −0.017 |
+| `River` | 0.879 | 0.915 | 0.897 | 0.896 | +0.001 |
+| `SeaLake` | 0.972 | 0.996 | **0.984** | 0.986 | −0.002 |
 
-**Most frequent mistakes of the final model:**
+**Most frequent mistakes**
 
-| True class | Predicted as | Count | Share of true class |
+| Final model: true class | Predicted as | Count | Share of true class |
 | :--- | :--- | :---: | :---: |
-| `HerbaceousVegetation` | `PermanentCrop` | 41 | 9.1 % |
-| `Highway` | `PermanentCrop` | 10 | 2.7 % |
-| `AnnualCrop` | `Pasture` | 9 | 2.0 % |
-| `River` | `Highway` | 9 | 2.4 % |
-| `PermanentCrop` | `HerbaceousVegetation` | 8 | 2.1 % |
+| `PermanentCrop` | `HerbaceousVegetation` | 35 | 9.3 % |
+| `Residential` | `Industrial` | 23 | 5.1 % |
+| `River` | `Highway` | 22 | 5.9 % |
+| `HerbaceousVegetation` | `PermanentCrop` | 19 | 4.2 % |
+| `Pasture` | `River` | 12 | 4.0 % |
+
+For comparison, the default run's top mistake was `Forest → Pasture` (59 images, 13.1 %), followed by `PermanentCrop → HerbaceousVegetation` (33) and `River → Highway` (24).
 
 **Key observations**
-- **Easiest classes:** `SeaLake` (F1 0.99), `Forest` (0.985) and `Residential` (0.983) — consistent with Phase 1: smooth or very distinctive textures.
-- **Hardest class:** `PermanentCrop` (F1 0.888, precision only 0.835). The model over-predicts it, mostly absorbing `HerbaceousVegetation` images (`HerbaceousVegetation` recall: 0.871).
-- Vegetation-like classes (`HerbaceousVegetation`, `PermanentCrop`, `AnnualCrop`, `Pasture`) dominate the remaining errors; `HerbaceousVegetation → PermanentCrop` alone accounts for 41 of the 204 mistakes.
-- The largest improvements over the default run are on `Highway` (+0.071) and `HerbaceousVegetation` (+0.066), where the default model made the most errors (e.g. `HerbaceousVegetation → PermanentCrop`: 59 → 41 images).
+- **Easiest classes:** `SeaLake` (F1 0.984), `Forest` (0.969) and `Residential` (0.960) — consistent with Phase 1: smooth or very distinctive textures.
+- **Hardest class:** `PermanentCrop` (F1 0.861, recall 0.832); it is mostly confused with `HerbaceousVegetation`, and the reverse confusion is the fourth most frequent mistake. These two vegetation classes are the main remaining weakness.
+- **What longer training fixed:** the default model's largest error (`Forest → Pasture`, 59 images) disappeared from the top five, which matches the biggest F1 gains (`Pasture` +0.067, `Forest` +0.055).
+- **Phase 1 prediction:** the colour-similar pair `AnnualCrop ↔ PermanentCrop` produced 23 errors in the default run but is no longer in the final model's top five; `HerbaceousVegetation ↔ Residential` never appears among the top mistakes. The remaining confusion is therefore not explained by colour alone.
+- Several classes lost 0.01–0.02 F1 (`Residential`, `Industrial`, `Highway`). With only 300–450 validation images per class and a single-seed comparison, changes of this size are within noise.
 
 ### 10. Phase 2 Deliverables
 
@@ -370,9 +378,10 @@ Main figures: `experiments/optimizer_comparison.png`, `experiments/learning_rate
 
 ### 11. Limitations & Notes
 - All Phase 2 scores are **validation** scores; settings were tuned on them, so they are slightly optimistic. The test split has not been used.
-- Stage 1 uses one seed (a wide, cheap scan); noise is measured properly in Stage 2 with two seeds. The reference default run also uses a single seed.
+- Stage 1 uses one seed (a wide, cheap scan); noise is measured in Stage 2 with two seeds. The reference default run also uses a single seed, and run-to-run variation for the same configuration is about 0.5 points.
 - Hyper-parameters are tuned **one factor at a time** (optimizer → learning rate → epochs); interactions with architecture changes are left to Phase 3.
-- Adagrad's strong result is specific to this baseline (no BatchNorm, constant learning rate). Phase 3 should re-check the optimizer after architectural changes.
+- RMSprop, Adagrad and SGD + momentum had their best learning rate at the edge of their grid in Stage 1; they may be slightly under-tuned, but they trail the winner by more than the noise floor.
+- The optimizer choice should be re-checked after architectural changes (Dropout, BatchNorm), because it was found for a plain network with a constant learning rate.
 
 ---
 
@@ -388,15 +397,15 @@ from train import get_loaders, Train_Model, load_final_model
 train_loader, val_loader, train, val = get_loaders(batch_size=32)   # test split is never returned
 model, info = load_final_model()                                     # baseline + its settings
 ```
-- **Baseline to beat:** validation accuracy **94.46 % ± 0.44** (mean of 3 seeds; saved model: 94.96 %), macro F1 **0.948** for the saved model.
-- **Baseline settings:** Adagrad, `lr = 0.06`, `28` epochs, batch size `32`, constant learning rate, no regularization.
+- **Baseline to beat:** validation accuracy **93.11 % ± 0.38** (last epoch) / **93.20 % ± 0.22** (mean of last 3 epochs), both over 3 seeds. The saved model (seed 100) scores 92.69 % with macro F1 **0.9245**.
+- **Baseline settings:** Adam, `lr = 0.001`, `23` epochs, batch size `32`, constant learning rate, no regularization.
 - **Reusable protocol:** the helpers in `train.py` (`Compare_Optimizers`, `Tune_Learning_Rate`, `Study_Epochs`, `Train_Final_Model`, `Evaluate_Final_Model`) apply the same fairness rules (same seeds, last-3-epoch ranking, noise floor, validation-only decisions).
 
 ### Phase 3 Checklist (Optimization)
 - [ ] Add regularization: **Dropout** and **Batch Normalization** (compare against the baseline one change at a time)
 - [ ] Tune augmentation strength, network depth/width and the classifier head (e.g. `GlobalAveragePooling2D` instead of `Flatten`)
 - [ ] Re-check optimizer and learning rate (and try a learning-rate schedule) after architectural changes
-- [ ] Focus on the weakest classes: `PermanentCrop` (precision 0.835) and `HerbaceousVegetation` (recall 0.871)
+- [ ] Focus on the weakest classes: `PermanentCrop` (F1 0.861) and `HerbaceousVegetation` (F1 0.885), and on the growing train/validation gap (+2.25 points)
 - [ ] Keep `test_loader` untouched until Phase 5
 - [ ] **Update this `README.md`:** mark Phase 3 as `✅ Completed`, update the directory structure, and fill in the Phase 3 results section
 
