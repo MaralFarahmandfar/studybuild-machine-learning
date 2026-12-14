@@ -1,0 +1,31 @@
+{
+  "arch": "baseline_cnn",
+  "optimizer_label": "Adam",
+  "optimizer": "Adam",
+  "optimizer_kwargs": {},
+  "learning_rate": 0.001,
+  "epochs": 23,
+  "primary_seed": 100,
+  "seeds": [
+    100,
+    101,
+    102
+  ],
+  "val_accuracy_per_seed": {
+    "100": 0.9269,
+    "101": 0.9343,
+    "102": 0.9321
+  },
+  "val_accuracy_mean": 0.9311110973358154,
+  "val_accuracy_std": 0.003801194671760633,
+  "last_k": 3,
+  "val_accuracy_lastk_per_seed": {
+    "100": 0.9316,
+    "101": 0.9343,
+    "102": 0.93
+  },
+  "val_accuracy_lastk_mean": 0.9319890273941889,
+  "val_accuracy_lastk_std": 0.00216561352906956,
+  "model_path": "models/final_model.keras",
+  "note": "Hyper-parameters were chosen on the validation split, so these scores are slightly optimistic. The unbiased estimate comes from the test split (Phase 5)."
+}
