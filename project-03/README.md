@@ -24,7 +24,7 @@ Rather than training a single model, this repository compares multiple architect
 | :---: | :--- | :---: |
 | **Phase 1** | **Data Analysis & Dataset Preparation** — Download, split, validate, EDA, preprocessing, and DataLoaders | ✅ Completed |
 | **Phase 2** | **CNN Architecture (Baseline)** — Build the baseline CNN from scratch in Keras 3, search optimizer / learning rate / epochs, train and analyse the final model | ✅ Completed |
-| **Phase 3** | **Model Optimization** — Dropout, Batch Normalization, augmentation tuning, depth/width, LR & optimizers | 🔜 Next |
+| **Phase 3** | **Model Optimization** — Overfitting / underfitting analysis, Dropout, Batch Normalization, architecture (depth, width, classifier head), LR re-check, callbacks | 🔜 Next |
 | **Phase 4** | **Transfer Learning** — Pre-trained MobileNetV2 (frozen base + fine-tuning) | ⏳ Planned |
 | **Phase 5** | **Evaluation & Documentation** — Accuracy, Precision, Recall, F1, confusion matrices, and error analysis on the test split | ⏳ Planned |
 
@@ -45,8 +45,10 @@ project-03/
 │   └── baseline_history.csv                # Per-epoch loss / accuracy of the final run
 ├── notebooks/
 │   ├── 01_data_exploration.ipynb           # Phase 1 exploratory notebook with full outputs
-│   └── 02_cnn_baseline.ipynb               # Phase 2 notebook: design, 3-stage search, final model, analysis
+│   ├── 02_cnn_baseline.ipynb               # Phase 2 notebook: design, 3-stage search, final model, analysis
+│   └── 03_cnn_optimization.ipynb           # Phase 3 notebook: controlled experiments (to be added)
 ├── results/
+│   ├── experiment_results.md               # Phase 3: log of every experiment (to be added)
 │   └── figures/                            # Saved figures (Phase 1 EDA + Phase 2 curves, matrices, comparisons)
 │       └── experiments/                    # Figures of the optimizer / learning-rate / epoch search
 ├── src/
@@ -90,6 +92,7 @@ A GPU is strongly recommended: the full search trains about **30 networks (≈ 3
 ```text
 notebooks/01_data_exploration.ipynb     # Phase 1
 notebooks/02_cnn_baseline.ipynb         # Phase 2 (runs on Kaggle: it clones the branch using a GITHUB_TOKEN secret)
+notebooks/03_cnn_optimization.ipynb     # Phase 3 (to be added)
 ```
 
 ### 5. Reload the Final Baseline Model
@@ -246,7 +249,7 @@ Input 64×64×3
 | Differences below the **noise floor** (≈ 0.45 points for 4,050 images, or the seed std if larger) count as ties; ties are broken by **lower validation loss** | Avoids crowning a winner on noise |
 | Last-epoch weights, no checkpoint picked on validation | No selection on the evaluation split |
 | If the best learning rate lands on the edge of its grid, the grid is **extended automatically** (up to two more points) | The optimum is bracketed, not assumed |
-| Finished runs are cached in `results/experiments/histories`; the cache key contains the architecture name, optimizer, learning rate, seed and epochs | An interrupted session can resume, and Phase 3 models cannot collide with baseline runs |
+| Finished runs are cached in `results/experiments/histories`; the cache key contains the architecture name, optimizer, learning rate, seed, epochs and `callbacks_key` | An interrupted session can resume, and Phase 3 models (other architectures or other callbacks) cannot collide with baseline runs |
 
 The search has three stages, followed by a final training on **fresh seeds** (`100, 101, 102`) that were never used while searching.
 
@@ -398,16 +401,30 @@ train_loader, val_loader, train, val = get_loaders(batch_size=32)   # test split
 model, info = load_final_model()                                     # baseline + its settings
 ```
 - **Baseline to beat:** validation accuracy **93.11 % ± 0.38** (last epoch) / **93.20 % ± 0.22** (mean of last 3 epochs), both over 3 seeds. The saved model (seed 100) scores 92.69 % with macro F1 **0.9245**.
-- **Baseline settings:** Adam, `lr = 0.001`, `23` epochs, batch size `32`, constant learning rate, no regularization.
+- **Baseline settings:** Adam, `lr = 0.001`, `23` epochs, batch size `32`, constant learning rate, no regularization, no callbacks.
+- **Data augmentation is fixed:** the Phase 1 `train_transform` is already applied to the training data and is part of the baseline, so Phase 3 does **not** tune augmentation. Validation data is never augmented.
 - **Reusable protocol:** the helpers in `train.py` (`Compare_Optimizers`, `Tune_Learning_Rate`, `Study_Epochs`, `Train_Final_Model`, `Evaluate_Final_Model`) apply the same fairness rules (same seeds, last-3-epoch ranking, noise floor, validation-only decisions).
+- **Architectures:** pass a model builder with `build_fn=` and a unique `arch=` name; the architecture name is part of the cache key and of the saved file names.
+- **Callbacks:** pass a factory with `callbacks_fn=` (it is called once per run, because callbacks are stateful) together with a descriptive `callbacks_key=`. The key is part of the cache key and of the saved file names; it is required whenever `callbacks_fn` is used.
 
 ### Phase 3 Checklist (Optimization)
-- [ ] Add regularization: **Dropout** and **Batch Normalization** (compare against the baseline one change at a time)
-- [ ] Tune augmentation strength, network depth/width and the classifier head (e.g. `GlobalAveragePooling2D` instead of `Flatten`)
-- [ ] Re-check optimizer and learning rate (and try a learning-rate schedule) after architectural changes
-- [ ] Focus on the weakest classes: `PermanentCrop` (F1 0.861) and `HerbaceousVegetation` (F1 0.885), and on the growing train/validation gap (+2.25 points)
+- [ ] Study overfitting, underfitting and regularization (train/validation gap, learning curves)
+- [ ] Experiment with **Dropout** and with **Batch Normalization**, one change at a time against the baseline
+- [ ] Test different CNN architectures, filter configurations and classifier heads (e.g. `GlobalAveragePooling2D` instead of `Flatten`)
+- [ ] Re-check the learning rate on the best architecture (optionally Adagrad vs Adam)
+- [ ] Use callbacks and document them (see the notes below)
+- [ ] Record every experiment in `results/experiment_results.md`: what changed, validation accuracy mean ± std over at least 2 seeds, validation loss
+- [ ] Select the best configuration and compare it with the baseline
+- [ ] Deliverables: `notebooks/03_cnn_optimization.ipynb`, `results/experiment_results.md`, the improved model and plots
 - [ ] Keep `test_loader` untouched until Phase 5
 - [ ] **Update this `README.md`:** mark Phase 3 as `✅ Completed`, update the directory structure, and fill in the Phase 3 results section
+
+**Acceptance rule:** differences smaller than the noise floor (≈ 0.45 points, or the seed std if larger) are **not** reported as improvements.
+
+**Callback notes**
+- `Study_Epochs` assumes a constant learning rate: a run of *E* epochs must equal the first *E* epochs of a longer run. It is therefore **not valid** with `EarlyStopping`, or with a schedule that depends on the total run length (e.g. cosine decay). `ReduceLROnPlateau` is acceptable only if its settings are identical across the compared experiments.
+- If `EarlyStopping` is used elsewhere, set `restore_best_weights=False`, so the saved weights are the last-epoch weights and stay comparable with the baseline. `restore_best_weights=True` selects the checkpoint on the validation split and gives optimistic scores.
+- Old baseline caches do not match the new `callbacks_key` and are not reused; baseline numbers come from the committed files in `models/`.
 
 ### 📊 Phase 3: Optimization Results *(To Be Completed)*
 - **Changes tested & ablation table:** *TBD*
