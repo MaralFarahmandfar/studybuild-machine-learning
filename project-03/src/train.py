@@ -126,10 +126,10 @@ def resolve_arch(build_fn=None, arch=None):
     return arch
 
 
-def _tag(label, lr, seed, epochs, arch=DEFAULT_ARCH):
-    """Cache key of one run. The architecture is part of it: the same optimizer, learning rate, seed
-    and epochs on two architectures are two different experiments."""
-    return f"{arch}__{label}__lr{lr:.6g}__s{seed}__e{epochs}"
+def _tag(label, lr, seed, epochs, arch=DEFAULT_ARCH, callbacks_key="none"):
+    """Cache key of one run. The architecture is part of it: the same optimizer, learning rate, seed,
+    epochs and callbacks on two architectures are two different experiments."""
+    return f"{arch}__{label}__lr{lr:.6g}__s{seed}__e{epochs}__cb{callbacks_key}"
 
 
 def _arch_path(directory, filename, arch):
@@ -182,12 +182,16 @@ def Train_Model(train_loader, val_loader, optimizer_name="Adam", epochs=10, lear
 
     Keras ``fit`` runs the whole loop (forward, loss, backward, optimizer step) and evaluates
     ``val_loader`` at the end of every epoch. No checkpoint is chosen with the validation set:
-    the model returned (and saved, if ``save_model_path`` is given) holds the LAST-epoch weights
-    (unless a callback such as ``EarlyStopping(restore_best_weights=True)`` changes that).
+    the model returned (and saved, if ``save_model_path`` is given) holds the LAST-epoch weights.
 
     ``build_fn``   zero-argument function returning an uncompiled ``keras.Model`` (see ``Create_Model``).
     ``callbacks``  list of Keras callbacks for ``fit``. Callbacks are stateful: pass NEW instances for
-                   every call. They are not part of the cache key of ``Run_Config``.
+                   every call (``Run_Config`` and ``Train_Final_Model`` do this through ``callbacks_fn``).
+                   They are not part of the cache key here; ``Run_Config`` adds ``callbacks_key``.
+
+    If EarlyStopping is used, set ``restore_best_weights=False``. Then the saved weights are the
+    last-epoch weights and stay comparable with the baseline. ``restore_best_weights=True`` picks
+    the checkpoint on the validation split, so the scores become optimistic.
 
     Returns (keras.Model, pandas.DataFrame) - the model and its per-epoch history.
     """
@@ -198,7 +202,7 @@ def Train_Model(train_loader, val_loader, optimizer_name="Adam", epochs=10, lear
 
     start = time.time()
     history = model.fit(train_loader, validation_data=val_loader, epochs=epochs,
-                        callbacks=callbacks, verbose=2)
+                        callbacks=callbacks, verbose=0)
     seconds = time.time() - start
 
     hist = pd.DataFrame(history.history)
@@ -212,22 +216,26 @@ def Train_Model(train_loader, val_loader, optimizer_name="Adam", epochs=10, lear
 
 
 def Run_Config(train_loader, val_loader, cfg, learning_rate, seed, epochs, force=False,
-               build_fn=None, arch=None):
+               build_fn=None, arch=None, callbacks_fn=None, callbacks_key="none",):
     """Train (or load from the cache) one configuration. Returns its history table.
 
-    The cache key holds the architecture name (``arch``, or the name of ``build_fn``), the optimizer
-    label, learning rate, seed and number of epochs.
+    The cache key includes the architecture, optimizer label, learning rate,
+    seed, number of epochs, and callback configuration key.
     """
     arch = resolve_arch(build_fn, arch)
+    if callbacks_fn is not None and callbacks_key == "none":
+        raise ValueError(
+            "When callbacks_fn is provided, set a descriptive callbacks_key."
+        )
     HIST_DIR.mkdir(parents=True, exist_ok=True)
-    path = HIST_DIR / f"{_tag(cfg['label'], learning_rate, seed, epochs, arch)}.csv"
+    path = HIST_DIR / f"{_tag(cfg['label'], learning_rate, seed, epochs, arch, callbacks_key)}.csv"
     if path.exists() and not force:
         print(f"[cached] {path.name}")
         return pd.read_csv(path)
 
     print(f"\n>>> {arch} | {cfg['label']} | lr={learning_rate:g} | seed={seed} | {epochs} epochs")
     _, hist = Train_Model(train_loader, val_loader, cfg["name"], epochs, learning_rate,
-                          seed, cfg["label"], build_fn=build_fn, **cfg["kwargs"])
+                          seed, cfg["label"], build_fn=build_fn, callbacks=callbacks_fn() if callbacks_fn else None, **cfg["kwargs"])
     hist["label"], hist["optimizer"], hist["lr"], hist["seed"] = cfg["label"], cfg["name"], learning_rate, seed
     hist["arch"] = arch
     hist.to_csv(path, index=False)
@@ -293,7 +301,8 @@ def mean_history(hists, label, lr):
 
 # ===================================================== stage 1: optimizers
 def Compare_Optimizers(train_loader, val_loader, n_val, optimizers=OPTIMIZERS, seeds=(SEED,),
-                       epochs=10, tune_lr=True, default_lr=0.001, build_fn=None, arch=None):
+                       epochs=10, tune_lr=True, default_lr=0.001, build_fn=None, arch=None,
+                       callbacks_fn=None, callbacks_key="none"):
     """Stage 1. Train every optimizer on its own learning-rate grid and compare the optimizers at
     their best learning rate. With ``tune_lr=False`` all use ``default_lr`` (faster, but it favours
     Adam-like optimizers, whose good learning rates are small).
@@ -309,7 +318,8 @@ def Compare_Optimizers(train_loader, val_loader, n_val, optimizers=OPTIMIZERS, s
         for lr in grid:
             for seed in seeds:
                 h = Run_Config(train_loader, val_loader, cfg, lr, seed, epochs,
-                               build_fn=build_fn, arch=arch)
+                               build_fn=build_fn, arch=arch, callbacks_fn=callbacks_fn,
+                               callbacks_key=callbacks_key)
                 hists[(cfg["label"], lr, seed)] = h
                 rows.append(_log_row(cfg, lr, seed, epochs, h))
 
@@ -347,6 +357,7 @@ def Compare_Optimizers(train_loader, val_loader, n_val, optimizers=OPTIMIZERS, s
 # ================================================== stage 2: learning rate
 def Tune_Learning_Rate(train_loader, val_loader, n_val, cfg, center_lr, seeds=(SEED, SEED + 1),
                        epochs=10, multipliers=(0.3, 0.5, 1, 2, 3), build_fn=None, arch=None,
+                       callbacks_fn=None, callbacks_key="none",
                        max_extensions=2, extend_factor=1.5):
     """Stage 2. Finer learning-rate grid around the stage-1 winner, with several seeds.
     Runs that stage 1 already did (same architecture, optimizer, lr, seed, epochs) come from the cache.
@@ -363,7 +374,8 @@ def Tune_Learning_Rate(train_loader, val_loader, n_val, cfg, center_lr, seeds=(S
 
     def run_lr(lr):
         for seed in seeds:
-            h = Run_Config(train_loader, val_loader, cfg, lr, seed, epochs, build_fn=build_fn, arch=arch)
+            h = Run_Config(train_loader, val_loader, cfg, lr, seed, epochs, build_fn=build_fn, arch=arch,
+                            callbacks_fn=callbacks_fn, callbacks_key=callbacks_key)
             hists[(cfg["label"], lr, seed)] = h
             rows.append(_log_row(cfg, lr, seed, epochs, h))
 
@@ -395,13 +407,24 @@ def Tune_Learning_Rate(train_loader, val_loader, n_val, cfg, center_lr, seeds=(S
 
 # ====================================================== stage 3: epochs
 def Study_Epochs(train_loader, val_loader, cfg, lr, seeds=(SEED, SEED + 1), max_epochs=30, smooth=3,
-                 build_fn=None, arch=None):
+                 build_fn=None, arch=None, callbacks_fn=None, callbacks_key="none"):
     """Stage 3. One long run per seed with a constant learning rate. With a constant rate, a run of E
     epochs equals the first E epochs of a longer run, so ONE long run answers 'how many epochs'.
-    The best epoch is the one with the lowest (smoothed, seed-averaged) validation loss."""
+    The best epoch is the one with the lowest (smoothed, seed-averaged) validation loss.
+
+    NOT valid with EarlyStopping, or with a schedule that depends on the total run length (e.g. cosine
+    decay): such runs do not match the first E epochs of a longer run. Every run must reach ``max_epochs``.
+    ReduceLROnPlateau is acceptable only if its settings are identical across the compared experiments.
+    """
     arch = resolve_arch(build_fn, arch)
-    hists = [Run_Config(train_loader, val_loader, cfg, lr, s, max_epochs, build_fn=build_fn, arch=arch)
+    hists = [Run_Config(train_loader, val_loader, cfg, lr, s, max_epochs, build_fn=build_fn, arch=arch,
+                        callbacks_fn=callbacks_fn, callbacks_key=callbacks_key)
              for s in seeds]
+    short = [len(h) for h in hists if len(h) < max_epochs]
+    if short:
+        raise ValueError(f"Study_Epochs needs full-length runs ({max_epochs} epochs) but got {short}. "
+                        "Do not use EarlyStopping here, and keep ReduceLROnPlateau settings identical "
+                        "across compared experiments.")
     all_runs = pd.concat(hists)
 
     cols = ["accuracy", "loss", "val_accuracy", "val_loss"]
@@ -423,25 +446,38 @@ def Study_Epochs(train_loader, val_loader, cfg, lr, seeds=(SEED, SEED + 1), max_
 
 # ============================================================= final model
 def Train_Final_Model(train_loader, val_loader, cfg, lr, epochs, seeds=FINAL_SEEDS, force=False,
-                      build_fn=None, arch=None):
+                      build_fn=None, arch=None, callbacks_fn=None, callbacks_key="none"):
     """Train the final model(s) with the chosen optimizer, learning rate and number of epochs.
 
-    Each seed gives one model trained for exactly ``epochs`` epochs (last-epoch weights, no checkpoint
+    Each seed gives one model trained for up to ``epochs`` epochs (last-epoch weights, no checkpoint
     picked on validation). The FIRST seed is the final model (models/final_model.keras); the other
     seeds only measure how much the result depends on luck.
 
     The final accuracy of one run can be a lucky (or unlucky) last epoch, so the mean of the last
     ``LAST_K`` epochs is reported next to it. Per-seed cache files carry the architecture, optimizer,
-    learning rate and epochs in their name: changing any setting retrains instead of reusing old files.
+    learning rate, epochs and ``callbacks_key`` in their name: changing any setting retrains instead
+    of reusing old files.
+
+    ``callbacks_fn`` returns NEW callback instances for every seed and needs a descriptive
+    ``callbacks_key``. With EarlyStopping use ``restore_best_weights=False``; ``epochs_run`` in the
+    results is the real number of epochs trained, ``epochs`` is the requested number.
     """
+    
     arch = resolve_arch(build_fn, arch)
+    if callbacks_fn is not None and callbacks_key == "none":
+        raise ValueError(
+            "When callbacks_fn is provided, set a descriptive callbacks_key."
+        )
     model_out, info_out, history_out = final_paths(arch)
     FINAL_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
     hists, rows = {}, []
     for seed in seeds:
-        stem = f"final_{arch}__{cfg['label']}__lr{lr:.6g}__e{epochs}__s{seed}"
+        stem = (
+            f"final_{arch}__{cfg['label']}__lr{lr:.6g}"
+            f"__e{epochs}__s{seed}__cb{callbacks_key}"
+        )
         model_path = FINAL_DIR / f"{stem}.keras"
         hist_path = FINAL_DIR / f"{stem}.csv"
         if model_path.exists() and hist_path.exists() and not force:
@@ -451,17 +487,22 @@ def Train_Final_Model(train_loader, val_loader, cfg, lr, epochs, seeds=FINAL_SEE
             print(f"\n>>> FINAL | {arch} | {cfg['label']} | lr={lr:g} | {epochs} epochs | seed={seed}")
             _, hist = Train_Model(train_loader, val_loader, cfg["name"], epochs, lr, seed,
                                   cfg["label"], save_model_path=model_path, build_fn=build_fn,
+                                  callbacks=callbacks_fn() if callbacks_fn else None,
                                   **cfg["kwargs"])
             hist.to_csv(hist_path, index=False)
         hists[seed] = hist
         rows.append({"seed": seed, "val_accuracy": float(hist["val_accuracy"].iloc[-1]),
                      "val_accuracy_lastk": float(hist["val_accuracy"].tail(LAST_K).mean()),
                      "val_loss": float(hist["val_loss"].iloc[-1]),
-                     "train_accuracy": float(hist["accuracy"].iloc[-1])})
+                     "train_accuracy": float(hist["accuracy"].iloc[-1]), "epochs_run": len(hist)})
     per_seed = pd.DataFrame(rows).set_index("seed")
 
     primary = seeds[0]
-    shutil.copy2(FINAL_DIR / f"final_{arch}__{cfg['label']}__lr{lr:.6g}__e{epochs}__s{primary}.keras", model_out)
+    shutil.copy2(
+        FINAL_DIR / f"final_{arch}__{cfg['label']}__lr{lr:.6g}"
+        f"__e{epochs}__s{primary}__cb{callbacks_key}.keras",
+        model_out
+    )    
     # files requested by Issue #3, taken from the final (primary) run
     hists[primary].to_csv(history_out, index=False)
     plot_history(hists[primary], f"Final model ({cfg['label']}, lr={lr:g}, seed {primary})",
@@ -471,7 +512,8 @@ def Train_Final_Model(train_loader, val_loader, cfg, lr, epochs, seeds=FINAL_SEE
     info = {
         "arch": arch,
         "optimizer_label": cfg["label"], "optimizer": cfg["name"], "optimizer_kwargs": cfg["kwargs"],
-        "learning_rate": lr, "epochs": int(epochs), "primary_seed": primary, "seeds": list(seeds),
+        "learning_rate": lr, "epochs": int(epochs),"epochs_run_per_seed": per_seed["epochs_run"].to_dict(),
+        "callbacks_key": callbacks_key, "primary_seed": primary, "seeds": list(seeds),
         "val_accuracy_per_seed": per_seed["val_accuracy"].round(4).to_dict(),
         "val_accuracy_mean": float(per_seed["val_accuracy"].mean()),
         "val_accuracy_std": float(per_seed["val_accuracy"].std()) if many else 0.0,
