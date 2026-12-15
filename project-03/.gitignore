@@ -17,3 +17,8 @@ data/*
 
 # Environment files
 .env
+
+results/final/
+results/experiments/
+*.h5
+*.ckpt

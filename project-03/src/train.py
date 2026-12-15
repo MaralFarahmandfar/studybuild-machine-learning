@@ -216,7 +216,7 @@ def Train_Model(train_loader, val_loader, optimizer_name="Adam", epochs=10, lear
 
 
 def Run_Config(train_loader, val_loader, cfg, learning_rate, seed, epochs, force=False,
-               build_fn=None, arch=None, callbacks_fn=None, callbacks_key="none",):
+               build_fn=None, arch=None, callbacks_fn=None, callbacks_key="none"):
     """Train (or load from the cache) one configuration. Returns its history table.
 
     The cache key includes the architecture, optimizer label, learning rate,
@@ -462,7 +462,6 @@ def Train_Final_Model(train_loader, val_loader, cfg, lr, epochs, seeds=FINAL_SEE
     ``callbacks_key``. With EarlyStopping use ``restore_best_weights=False``; ``epochs_run`` in the
     results is the real number of epochs trained, ``epochs`` is the requested number.
     """
-    
     arch = resolve_arch(build_fn, arch)
     if callbacks_fn is not None and callbacks_key == "none":
         raise ValueError(
@@ -502,7 +501,7 @@ def Train_Final_Model(train_loader, val_loader, cfg, lr, epochs, seeds=FINAL_SEE
         FINAL_DIR / f"final_{arch}__{cfg['label']}__lr{lr:.6g}"
         f"__e{epochs}__s{primary}__cb{callbacks_key}.keras",
         model_out
-    )    
+    )
     # files requested by Issue #3, taken from the final (primary) run
     hists[primary].to_csv(history_out, index=False)
     plot_history(hists[primary], f"Final model ({cfg['label']}, lr={lr:g}, seed {primary})",
