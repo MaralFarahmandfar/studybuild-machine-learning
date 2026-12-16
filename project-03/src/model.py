@@ -46,6 +46,54 @@ def build_baseline_cnn():
 
     return keras.Model(inputs, outputs, name="baseline_cnn")
 
+# ------------------------------------------------- Phase 3 architectures
+def build_cnn(filters=(32, 64, 128), dense_units=128, head="flatten",
+              batch_norm=False, conv_dropout=0.0, dense_dropout=0.0, name="cnn"):
+    """Configurable CNN: the baseline is build_cnn() with the default arguments.
+
+    filters        filters of each Conv -> (BN) -> ReLU -> MaxPool block (its length is the depth)
+    head           "flatten" (as the baseline) or "gap" (GlobalAveragePooling2D)
+    batch_norm     BatchNormalization after every convolution (before ReLU)
+    conv_dropout   Dropout after every pooling layer (0 = off)
+    dense_dropout  Dropout before the output layer (0 = off)
+    """
+    if head not in ("flatten", "gap"):
+        raise ValueError("head must be 'flatten' or 'gap'.")
+    inputs = keras.Input(shape=INPUT_SHAPE)
+    x = inputs
+    for f in filters:
+        x = layers.Conv2D(f, 3, padding="same", use_bias=not batch_norm)(x)
+        if batch_norm:
+            x = layers.BatchNormalization()(x)
+        x = layers.Activation("relu")(x)
+        x = layers.MaxPooling2D(2)(x)
+        if conv_dropout:
+            x = layers.Dropout(conv_dropout)(x)
+
+    x = layers.Flatten()(x) if head == "flatten" else layers.GlobalAveragePooling2D()(x)
+    if dense_units:
+        x = layers.Dense(dense_units, activation="relu")(x)
+    if dense_dropout:
+        x = layers.Dropout(dense_dropout)(x)
+    outputs = layers.Dense(NUM_CLASSES, activation="softmax")(x)
+    return keras.Model(inputs, outputs, name=name)
+
+
+# One plain named function per experiment (the name is the architecture name in the cache keys).
+def cnn_dropout_dense():
+    return build_cnn(dense_dropout=0.5, name="cnn_dropout_dense")
+
+
+def cnn_dropout_conv():
+    return build_cnn(conv_dropout=0.25, dense_dropout=0.5, name="cnn_dropout_conv")
+
+
+def cnn_bn():
+    return build_cnn(batch_norm=True, name="cnn_bn")
+
+
+def cnn_gap():
+    return build_cnn(head="gap", name="cnn_gap")
 
 # ------------------------------------------------------- model + loss + optimizer
 def Create_Model(optimizer_name="Adam", learning_rate=0.001, build_fn=None, **optimizer_kwargs):
