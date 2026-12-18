@@ -95,9 +95,15 @@ def cnn_bn():
 def cnn_gap():
     return build_cnn(head="gap", name="cnn_gap")
 
+
 def cnn_gap_wide():
     return build_cnn(filters=(64, 128, 256), head="gap", name="cnn_gap_wide")
 
+
+def cnn_gap_dropout():
+    return build_cnn(head="gap", dense_dropout=0.3, name="cnn_gap_dropout")
+
+    
 # ------------------------------------------------------- model + loss + optimizer
 def Create_Model(optimizer_name="Adam", learning_rate=0.001, build_fn=None, **optimizer_kwargs):
     """Build a fresh network and compile it with the requested optimizer.

@@ -18,7 +18,6 @@ data/*
 # Environment files
 .env
 
-results/final/
-results/experiments/
-*.h5
-*.ckpt
+# Results
+results/*
+!results/firures
