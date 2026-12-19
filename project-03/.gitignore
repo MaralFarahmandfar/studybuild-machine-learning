@@ -21,3 +21,4 @@ data/*
 # Results
 results/*
 !results/firures
+!results/phase3_all_results.csv
