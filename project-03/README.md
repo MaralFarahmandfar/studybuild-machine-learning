@@ -24,8 +24,8 @@ Rather than training a single model, this repository compares multiple architect
 | :---: | :--- | :---: |
 | **Phase 1** | **Data Analysis & Dataset Preparation** — Download, split, validate, EDA, preprocessing, and DataLoaders | ✅ Completed |
 | **Phase 2** | **CNN Architecture (Baseline)** — Build the baseline CNN from scratch in Keras 3, search optimizer / learning rate / epochs, train and analyse the final model | ✅ Completed |
-| **Phase 3** | **Model Optimization** — Overfitting / underfitting analysis, Dropout, Batch Normalization, architecture (depth, width, classifier head), LR re-check, callbacks | 🔜 Next |
-| **Phase 4** | **Transfer Learning** — Pre-trained MobileNetV2 (frozen base + fine-tuning) | ⏳ Planned |
+| **Phase 3** | **Model Optimization** — Overfitting / underfitting analysis, Dropout, Batch Normalization, `GlobalAveragePooling2D` head and wider filters, learning-rate re-check, callbacks (`ReduceLROnPlateau` + `EarlyStopping`) | ✅ Completed |
+| **Phase 4** | **Transfer Learning** — Pre-trained MobileNetV2 (frozen base + fine-tuning) | 🔜 Next |
 | **Phase 5** | **Evaluation & Documentation** — Accuracy, Precision, Recall, F1, confusion matrices, and error analysis on the test split | ⏳ Planned |
 
 ---
@@ -39,32 +39,36 @@ project-03/
 │   ├── val/                                #  4,050 validation images (15%)
 │   ├── test/                               #  4,050 test images (15%) — untouched until Phase 5
 │   └── README.md                           # Dataset documentation & setup instructions
-├── models/                                 # Phase 2 deliverables (final model + history)
-│   ├── final_model.keras                   # Final baseline CNN (Adam, lr=0.001, 23 epochs, seed 100)
-│   ├── final_model_info.json               # Settings and validation scores of the final model
-│   └── baseline_history.csv                # Per-epoch loss / accuracy of the final run
+├── models/                                 # Final models + histories
+│   ├── final_model.keras                   # Phase 2: baseline CNN (Adam, lr=0.001, 23 epochs, seed 100)
+│   ├── final_model_info.json               # Phase 2: settings and validation scores of the baseline
+│   ├── baseline_history.csv                # Phase 2: per-epoch loss / accuracy of the baseline run
+│   ├── final_model_cnn_gap_wide.keras      # Phase 3: optimized CNN (GAP head, 64-128-256 filters, callbacks, seed 100)
+│   ├── final_model_info_cnn_gap_wide.json  # Phase 3: settings and validation scores of the optimized model
+│   └── baseline_history_cnn_gap_wide.csv   # Phase 3: per-epoch loss / accuracy of the optimized run
 ├── notebooks/
 │   ├── 01_data_exploration.ipynb           # Phase 1 exploratory notebook with full outputs
 │   ├── 02_cnn_baseline.ipynb               # Phase 2 notebook: design, 3-stage search, final model, analysis
-│   └── 03_cnn_optimization.ipynb           # Phase 3 notebook: controlled experiments (to be added)
+│   └── 03_cnn_optimization.ipynb           # Phase 3 notebook: controlled experiments, final model and comparison
 ├── results/
-│   ├── experiment_results.md               # Phase 3: log of every experiment (to be added)
-│   └── figures/                            # Saved figures (Phase 1 EDA + Phase 2 curves, matrices, comparisons)
-│       └── experiments/                    # Figures of the optimizer / learning-rate / epoch search
+│   ├── experiment_results.md               # Phase 3: log of every experiment and the final comparison
+│   ├── phase3_all_results.csv              # Phase 3: one row per experiment (search protocol)
+│   └── figures/                            # Saved figures (Phase 1 EDA, Phase 2 and Phase 3 curves, matrices, comparisons)
+│       └── experiments/                    # Figures of the search stages (optimizer / learning rate / epochs)
 ├── src/
 │   ├── config.py                           # Dataset paths, Zenodo URL, and figure output path
 │   ├── data_loader.py                      # Download, 70/15/15 split, ImageFolder & DataLoaders
 │   ├── preprocessing.py                    # Train-only normalization stats & torchvision v2 transforms
 │   ├── eda.py                              # Validation checks, image statistics & plotting functions
 │   ├── main.py                             # End-to-end Phase 1 execution pipeline
-│   ├── model.py                            # Phase 2: baseline CNN + Create_Model (loss / optimizer factory)
-│   └── train.py                            # Phase 2: training, 3-stage search, final model, evaluation & plots
+│   ├── model.py                            # Baseline CNN, configurable CNN for Phase 3 (`build_cnn`) + Create_Model (loss / optimizer factory)
+│   └── train.py                            # Training, searches, callbacks plumbing, final model, evaluation & plots
 ├── .gitignore
 ├── README.md
 └── requirements.txt
 ```
 
-> Run-time caches (`results/experiments/` with one CSV per finished run) are generated by `src/train.py` and are not meant to be committed.
+> Run-time caches (`results/experiments/` with one CSV per finished run and `results/final/` with the per-seed final models) are generated by `src/train.py` and are not meant to be committed.
 
 ---
 
@@ -92,16 +96,18 @@ A GPU is strongly recommended: the full search trains about **30 networks (≈ 3
 ```text
 notebooks/01_data_exploration.ipynb     # Phase 1
 notebooks/02_cnn_baseline.ipynb         # Phase 2 (runs on Kaggle: it clones the branch using a GITHUB_TOKEN secret)
-notebooks/03_cnn_optimization.ipynb     # Phase 3 (to be added)
+notebooks/03_cnn_optimization.ipynb     # Phase 3 (also runs on Kaggle; finished runs are cached, so an interrupted session can resume)
 ```
 
-### 5. Reload the Final Baseline Model
+### 5. Reload the Final Models
 ```python
 import keras
 
-model = keras.models.load_model("models/final_model.keras")
-probs = model.predict(batch)            # batch: float32, shape [N, 64, 64, 3], normalized with the Phase 1 statistics
+baseline = keras.models.load_model("models/final_model.keras")                 # Phase 2 baseline
+optimized = keras.models.load_model("models/final_model_cnn_gap_wide.keras")   # Phase 3 optimized model
+probs = optimized.predict(batch)        # batch: float32, shape [N, 64, 64, 3], normalized with the Phase 1 statistics
 ```
+Or, from `src/`: `from train import load_final_model; model, info = load_final_model("cnn_gap_wide")` (also returns the saved settings and scores).
 
 ---
 
@@ -388,48 +394,139 @@ Main figures: `experiments/optimizer_comparison.png`, `experiments/learning_rate
 
 ---
 
-## 🔜 Next Step — Phase 3: Model Optimization (Handoff for Next Contributor)
+## ✅ Phase 3: Model Optimization (Completed)
 
-> **Note to the next contributor:** Phase 2 (baseline CNN, search, final model and analysis) is complete. Please build **Phase 3** on top of `src/model.py` and `src/train.py` and **update this `README.md`** once your phase is complete.
+**Goal:** improve the Phase 2 baseline with **controlled, one-change-at-a-time experiments** and decide, with the same fairness rules, which changes are real improvements and which are noise.  
+**Code:** [`src/model.py`](src/model.py) · [`src/train.py`](src/train.py) · [`notebooks/03_cnn_optimization.ipynb`](notebooks/03_cnn_optimization.ipynb) · **full experiment log:** [`results/experiment_results.md`](results/experiment_results.md)
 
-### Ready-to-Use Inputs from Phase 2
+> **Rules of the phase:** Phase 1 augmentation is part of the baseline and is **not** tuned. All decisions use the **validation** split; the test split is untouched until Phase 5.
+
+### 1. Protocol
+
+Adam, batch size 32, search seeds `42, 43` (2 seeds), fresh final seeds `100, 101, 102`. Score = mean of the **last 3 epochs** (last-epoch weights). Differences below the noise floor (≈ 0.45 points, or the seed std if larger) are **not** reported as improvements; ties are broken by lower validation loss. Only runs with the **same number of epochs and callbacks** are compared.
+
+### 2. Key Experiments (validation, 2 seeds; details in `results/experiment_results.md`)
+
+| Experiment | Epochs | Val. acc. | Val. loss | Gap (train − val) | Verdict |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| Baseline (Phase 2 network) | 23 | 93.29 % | 0.2168 | +1.68 | reference |
+| Dropout 0.5 before the output | 23 | 93.37 % | 0.2178 | −0.48 | within noise |
+| Dropout 0.25 in conv blocks + 0.5 | 23 | 91.97 % | 0.2533 | −1.69 | worse |
+| Batch Normalization | 23 | 91.29 % | 0.2644 | +1.79 | worse |
+| GAP head (`cnn_gap`, 111,050 parameters) | 23 | 93.48 % | 0.1951 | −0.56 | within noise, lowest loss |
+| GAP head, longer training | 40 | 95.21 % | 0.1482 | +0.15 | reference for 40 epochs |
+| GAP wide (64-128-256), longer training | 40 | 95.37 % | 0.1498 | +0.98 | within noise of the GAP head |
+| GAP head + `ReduceLROnPlateau` + `EarlyStopping` | ≤ 60 | 96.25 % | 0.1194 | +1.20 | **better** (+1.04 vs 40 epochs) |
+| … with `lr = 0.002` / `0.0005` | ≤ 60 | 96.37 % / 94.30 % | 0.1186 / 0.1722 | +1.67 / +0.63 | within noise / worse |
+| … with Dropout 0.3 | ≤ 60 | 96.26 % | 0.1203 | +0.47 | within noise |
+| **GAP wide + callbacks** | ≤ 60 | **96.78 %** | **0.1037** | +1.68 | within noise in accuracy, lower loss → **selected** |
+
+### 3. Key Findings
+
+- **The baseline is only mildly overfitted** (gap +1.68 at 23 epochs), so there was little to gain from regularization: Dropout shrinks the gap but does not raise accuracy, and Batch Normalization is worse in this setup (constant learning rate, 23 epochs).
+- **`GlobalAveragePooling2D` replaces the large `Dense` layer** (1,143,242 → 111,050 parameters) at equal accuracy and lower loss.
+- **The GAP model was under-trained at 23 epochs**: `Study_Epochs` showed validation accuracy still rising at epoch 40 with a near-zero gap, so every later comparison uses an equal budget.
+- **Callbacks gave the largest gain in the search** (+1.04 points over a constant learning rate). In the search run both seeds used all 60 epochs; the learning rate decayed from epoch 18 / 29 to `1e-5`, so the gain comes mainly from the learning-rate decay. In the final runs `EarlyStopping` stopped after 49–58 epochs.
+- **`lr = 0.001` is kept**; wider filters with callbacks have the lowest validation loss and are selected by the tie-break rule, at the cost of ≈ 405 thousand parameters (still about 2.8× fewer than the baseline).
+
+### 4. Selected Configuration
+
+```text
+Input 64×64×3
+ → Conv2D(64, 3×3, same) + ReLU → MaxPool 2×2      → 32×32×64
+ → Conv2D(128, 3×3, same) + ReLU → MaxPool 2×2     → 16×16×128
+ → Conv2D(256, 3×3, same) + ReLU → MaxPool 2×2     →  8×8×256
+ → GlobalAveragePooling2D                          → 256
+ → Dense(128) + ReLU
+ → Dense(10) + Softmax
+```
+
+`cnn_gap_wide` · **405,002 parameters** (baseline: 1,143,242) · Adam, `lr = 0.001` · `ReduceLROnPlateau` (factor 0.5, patience 3, min `1e-5`) + `EarlyStopping` (patience 8, `restore_best_weights=False`) · up to 60 epochs · batch size 32 · Phase 1 augmentation unchanged.
+
+### 5. Final Comparison with the Baseline (fresh seeds 100, 101, 102)
+
+Both models are evaluated with the same protocol on the same fresh seeds. The first seed (100) is the saved model (`models/final_model_cnn_gap_wide.keras`).
+
+| Seed | Val. accuracy (last epoch) | Val. accuracy (mean of last 3 epochs) | Epochs run |
+| :---: | :---: | :---: | :---: |
+| **100** *(saved model)* | `0.9677` | `0.9678` | `58` |
+| 101 | `0.9681` | `0.9688` | `49` |
+| 102 | `0.9689` | `0.9692` | `56` |
+| **Mean ± std** | **`0.9682 ± 0.0006`** | **`0.9686 ± 0.0007`** | |
+
+| Metric | Phase 2 baseline | Phase 3 final model | Difference |
+| :--- | :---: | :---: | :---: |
+| Val. accuracy, mean of last 3 epochs (3 seeds) | `0.9320 ± 0.0022` | `0.9686 ± 0.0007` | **+0.0366** (noise floor 0.0040) → **better** |
+| Val. accuracy, saved model (seed 100) | `0.9269` | `0.9677` | +0.0408 |
+| Macro F1, saved model | `0.9245` | ≈ `0.9665` | ≈ +0.0420 |
+| Misclassified images, saved model | `296 / 4,050` | `131 / 4,050` | −165 |
+| Parameters | 1,143,242 | 405,002 | −738,240 |
+
+> ⚠️ These scores are **slightly optimistic**: the configuration was chosen on the same validation split. The unbiased estimate comes from the test split in Phase 5.
+
+### 6. Per-Class Analysis (Saved Models, Validation Split, Seed 100)
+
+| Class | Baseline F1 | Phase 3 F1 | Δ F1 |
+| :--- | :---: | :---: | :---: |
+| `AnnualCrop` | 0.938 | 0.968 | +0.030 |
+| `Forest` | 0.969 | 0.989 | +0.020 |
+| `HerbaceousVegetation` | 0.885 | 0.952 | +0.067 |
+| `Highway` | 0.904 | 0.951 | +0.047 |
+| `Industrial` | 0.940 | 0.969 | +0.029 |
+| `Pasture` | 0.907 | 0.959 | +0.052 |
+| `PermanentCrop` | 0.861 | 0.942 | +0.081 |
+| `Residential` | 0.960 | 0.986 | +0.026 |
+| `River` | 0.897 | 0.955 | +0.058 |
+| `SeaLake` | 0.984 | 0.994 | +0.010 |
+
+**Key observations:**
+- **Every class improves.** The largest gains are on the two weakest Phase 2 classes: `PermanentCrop` (0.861 → 0.942) and `HerbaceousVegetation` (0.885 → 0.952), followed by `River` (+0.058) and `Pasture` (+0.052). `SeaLake` and `Forest` had little room left.
+- `PermanentCrop` is still the hardest class (recall about 0.93); in the confusion matrix it is mainly confused with `HerbaceousVegetation` and `AnnualCrop` (the colour-similar partner found in Phase 1).
+- Per-class comparisons use one saved model per phase and 300–450 images per class, so differences of about 0.01 are within noise; the large gains above are not.
+
+### 7. Phase 3 Deliverables
+
+| Artifact | Location |
+| :--- | :--- |
+| Architectures and configurable CNN | `src/model.py` |
+| Callbacks plumbing, epoch study, final training / evaluation | `src/train.py` |
+| Notebook with full outputs | `notebooks/03_cnn_optimization.ipynb` |
+| Log of every experiment | `results/experiment_results.md`, `results/phase3_all_results.csv` |
+| Final model (seed 100) | `models/final_model_cnn_gap_wide.keras` |
+| Final settings and scores | `models/final_model_info_cnn_gap_wide.json` |
+| Per-epoch history of the final run | `models/baseline_history_cnn_gap_wide.csv` |
+| Figures | `results/figures/` (`phase3_experiments_23_epochs.png`, `phase3_callbacks_40_vs_60.png`, `*_cnn_gap_wide.png` for the final model) |
+
+### 8. Limitations & Notes
+- All scores are **validation** scores and the configuration was chosen on them, so they are slightly optimistic; the test split has not been used. The search used only 2 seeds, the final comparison uses 3 fresh seeds.
+- The callbacks gain is mostly the learning-rate decay; extra epochs alone were not separated with a constant-lr control run.
+- Not done: Adagrad vs Adam on the new architecture (optional), Batch Normalization with a decaying learning rate, and a deeper variant (`gap_deep` was dropped: wider filters did not help at an equal 40-epoch budget). Augmentation was not tuned by design.
+
+---
+
+## 🔜 Next Step — Phase 4: Transfer Learning (Handoff for Next Contributor)
+
+> **Note to the next contributor:** Phases 1–3 are complete. Please build **Phase 4** (pre-trained MobileNetV2, frozen base + fine-tuning) on top of `src/train.py` and **update this `README.md`** when you finish.
+
+### Ready-to-Use Inputs
 ```python
-from model import Create_Model, build_baseline_cnn
-from train import get_loaders, Train_Model, load_final_model
+from train import get_loaders, load_final_model, Train_Final_Model, Evaluate_Final_Model
 
 train_loader, val_loader, train, val = get_loaders(batch_size=32)   # test split is never returned
-model, info = load_final_model()                                     # baseline + its settings
+baseline, base_info = load_final_model()                            # Phase 2 baseline
+optimized, opt_info = load_final_model("cnn_gap_wide")              # Phase 3 optimized model
 ```
-- **Baseline to beat:** validation accuracy **93.11 % ± 0.38** (last epoch) / **93.20 % ± 0.22** (mean of last 3 epochs), both over 3 seeds. The saved model (seed 100) scores 92.69 % with macro F1 **0.9245**.
-- **Baseline settings:** Adam, `lr = 0.001`, `23` epochs, batch size `32`, constant learning rate, no regularization, no callbacks.
-- **Data augmentation is fixed:** the Phase 1 `train_transform` is already applied to the training data and is part of the baseline, so Phase 3 does **not** tune augmentation. Validation data is never augmented.
-- **Reusable protocol:** the helpers in `train.py` (`Compare_Optimizers`, `Tune_Learning_Rate`, `Study_Epochs`, `Train_Final_Model`, `Evaluate_Final_Model`) apply the same fairness rules (same seeds, last-3-epoch ranking, noise floor, validation-only decisions).
-- **Architectures:** pass a model builder with `build_fn=` and a unique `arch=` name; the architecture name is part of the cache key and of the saved file names.
-- **Callbacks:** pass a factory with `callbacks_fn=` (it is called once per run, because callbacks are stateful) together with a descriptive `callbacks_key=`. The key is part of the cache key and of the saved file names; it is required whenever `callbacks_fn` is used.
+- **Models to beat:** the Phase 2 baseline (`0.9320 ± 0.0022`, mean of the last 3 epochs over 3 seeds) and the Phase 3 model (`0.9686 ± 0.0007`).
+- **Same protocol:** compare with the same fairness rules (same seeds, mean of the last 3 epochs, noise floor ≈ 0.45 points, ties broken by validation loss) and the same fresh seeds `100, 101, 102` for the final comparison.
+- **Architectures and callbacks:** pass a model builder with `build_fn=` and a unique `arch=` name; pass callbacks with `callbacks_fn=` (a factory, because callbacks are stateful) and a descriptive `callbacks_key=`. Both are part of the cache key and of the saved file names. Use `EarlyStopping(restore_best_weights=False)` so scores stay comparable.
+- **Input pipeline:** the images are `64 × 64` and normalized with the Phase 1 training-set statistics. A pre-trained network expects its own preprocessing and possibly another input size: decide this explicitly and document it, because it changes the data the model sees.
 
-### Phase 3 Checklist (Optimization)
-- [ ] Study overfitting, underfitting and regularization (train/validation gap, learning curves)
-- [ ] Experiment with **Dropout** and with **Batch Normalization**, one change at a time against the baseline
-- [ ] Test different CNN architectures, filter configurations and classifier heads (e.g. `GlobalAveragePooling2D` instead of `Flatten`)
-- [ ] Re-check the learning rate on the best architecture (optionally Adagrad vs Adam)
-- [ ] Use callbacks and document them (see the notes below)
-- [ ] Record every experiment in `results/experiment_results.md`: what changed, validation accuracy mean ± std over at least 2 seeds, validation loss
-- [ ] Select the best configuration and compare it with the baseline
-- [ ] Deliverables: `notebooks/03_cnn_optimization.ipynb`, `results/experiment_results.md`, the improved model and plots
+### Phase 4 Checklist
+- [ ] Build MobileNetV2 as a frozen feature extractor and train the new classifier head
+- [ ] Fine-tune the top layers with a smaller learning rate
+- [ ] Compare with the Phase 2 baseline and the Phase 3 model under the same protocol
 - [ ] Keep `test_loader` untouched until Phase 5
-- [ ] **Update this `README.md`:** mark Phase 3 as `✅ Completed`, update the directory structure, and fill in the Phase 3 results section
-
-**Acceptance rule:** differences smaller than the noise floor (≈ 0.45 points, or the seed std if larger) are **not** reported as improvements.
-
-**Callback notes**
-- `Study_Epochs` assumes a constant learning rate: a run of *E* epochs must equal the first *E* epochs of a longer run. It is therefore **not valid** with `EarlyStopping`, or with a schedule that depends on the total run length (e.g. cosine decay). `ReduceLROnPlateau` is acceptable only if its settings are identical across the compared experiments.
-- If `EarlyStopping` is used elsewhere, set `restore_best_weights=False`, so the saved weights are the last-epoch weights and stay comparable with the baseline. `restore_best_weights=True` selects the checkpoint on the validation split and gives optimistic scores.
-- Old baseline caches do not match the new `callbacks_key` and are not reused; baseline numbers come from the committed files in `models/`.
-
-### 📊 Phase 3: Optimization Results *(To Be Completed)*
-- **Changes tested & ablation table:** *TBD*
-- **Best configuration & validation accuracy:** *TBD*
-- **Key Observations (overfitting, per-class effects):** *TBD*
+- [ ] **Update this `README.md`:** mark Phase 4 as `✅ Completed`, update the directory structure, and fill in the Phase 4 results section
 
 ---
 

@@ -20,5 +20,6 @@ data/*
 
 # Results
 results/*
-!results/firures
+!results/figures
 !results/phase3_all_results.csv
+!results/experiment_results.md
