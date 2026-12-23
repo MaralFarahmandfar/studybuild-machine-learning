@@ -121,7 +121,7 @@ def Create_Model(optimizer_name="Adam", learning_rate=0.001, build_fn=None, **op
         Zero-argument function that returns an UNCOMPILED ``keras.Model``. ``None`` (default) builds
         the baseline CNN, so later phases can pass their own architecture (Dropout, BatchNorm, other
         filter counts) and reuse the same optimizer / loss setup. Use ``functools.partial`` or a
-        lambda to fix architecture arguments, e.g. ``lambda: build_cnn(dropout=0.3)``.
+        lambda to fix architecture arguments, e.g. ``lambda: build_cnn(dense_dropout=0.3)``.
     **optimizer_kwargs
         Extra optimizer arguments, e.g. ``momentum=0.9`` for SGD.
 
