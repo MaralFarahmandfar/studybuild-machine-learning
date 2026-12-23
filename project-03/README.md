@@ -420,6 +420,7 @@ Adam, batch size 32, search seeds `42, 43` (2 seeds), fresh final seeds `100, 10
 | … with `lr = 0.002` / `0.0005` | ≤ 60 | 96.37 % / 94.30 % | 0.1186 / 0.1722 | +1.67 / +0.63 | within noise / worse |
 | … with Dropout 0.3 | ≤ 60 | 96.26 % | 0.1203 | +0.47 | within noise |
 | **GAP wide + callbacks** | ≤ 60 | **96.78 %** | **0.1037** | +1.68 | within noise in accuracy, lower loss → **selected** |
+| … wide, with `lr = 0.002` / `0.0005` | ≤ 60 | 96.54 % / 96.71 % | 0.1142 / 0.1108 | +1.67 / +0.92 | within noise of `lr = 0.001`, higher loss |
 
 ### 3. Key Findings
 
@@ -427,7 +428,7 @@ Adam, batch size 32, search seeds `42, 43` (2 seeds), fresh final seeds `100, 10
 - **`GlobalAveragePooling2D` replaces the large `Dense` layer** (1,143,242 → 111,050 parameters) at equal accuracy and lower loss.
 - **The GAP model was under-trained at 23 epochs**: `Study_Epochs` showed validation accuracy still rising at epoch 40 with a near-zero gap, so every later comparison uses an equal budget.
 - **Callbacks gave the largest gain in the search** (+1.04 points over a constant learning rate). In the search run both seeds used all 60 epochs; the learning rate decayed from epoch 18 / 29 to `1e-5`, so the gain comes mainly from the learning-rate decay. In the final runs `EarlyStopping` stopped after 49–58 epochs.
-- **`lr = 0.001` is kept**; wider filters with callbacks have the lowest validation loss and are selected by the tie-break rule, at the cost of ≈ 405 thousand parameters (still about 2.8× fewer than the baseline).
+- **`lr = 0.001` is kept**, checked on both `cnn_gap` (`0.0005` worse, `0.002` within noise) and the selected `cnn_gap_wide` (both other values within noise, with a higher validation loss). Wider filters with callbacks have the lowest validation loss and are selected by the tie-break rule, at the cost of ≈ 405 thousand parameters (still about 2.8× fewer than the baseline).
 
 ### 4. Selected Configuration
 
@@ -500,7 +501,7 @@ Both models are evaluated with the same protocol on the same fresh seeds. The fi
 ### 8. Limitations & Notes
 - All scores are **validation** scores and the configuration was chosen on them, so they are slightly optimistic; the test split has not been used. The search used only 2 seeds, the final comparison uses 3 fresh seeds.
 - The callbacks gain is mostly the learning-rate decay; extra epochs alone were not separated with a constant-lr control run.
-- Not done: Adagrad vs Adam on the new architecture (optional), Batch Normalization with a decaying learning rate, and a deeper variant (`gap_deep` was dropped: wider filters did not help at an equal 40-epoch budget). Augmentation was not tuned by design.
+- Not done: Adagrad vs Adam on the selected architecture (optional), Batch Normalization with a decaying learning rate, and a deeper variant (`gap_deep` was dropped: wider filters did not help at an equal 40-epoch budget). Augmentation was not tuned by design.
 
 ---
 

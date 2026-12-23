@@ -58,7 +58,7 @@ Reference: `gap_head_e40`.
 
 ## 5. Learning rate and last regularization checks (same callbacks)
 
-Reference: `gap_head_cb`.
+Reference: `gap_head_cb` for rows 10–13 and `gap_wide_cb` (row 13) for rows 14–15.
 
 | # | Experiment | Architecture | What changed | Val. acc. | Std | Val. loss | Train acc. | Gap | Verdict |
 | :-: | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -66,9 +66,11 @@ Reference: `gap_head_cb`.
 | 11 | `gap_cb_lr0.0005` | `cnn_gap` | `lr = 0.0005` | 94.30 % | 1.50 | 0.1722 | 94.93 % | +0.63 | worse |
 | 12 | `gap_dropout_cb` | `cnn_gap_dropout` | Dropout 0.3 before the output | 96.26 % | 0.54 | 0.1203 | 96.74 % | +0.47 | within noise |
 | 13 | `gap_wide_cb` | `cnn_gap_wide` | filters 64-128-256 | 96.78 % | 0.02 | 0.1037 | 98.46 % | +1.68 | within noise (+0.53), lower loss |
+| 14 | `gap_wide_cb_lr0.002` | `cnn_gap_wide` | `lr = 0.002` | 96.54 % | 0.29 | 0.1142 | 98.21 % | +1.67 | within noise of `gap_wide_cb` (−0.24) |
+| 15 | `gap_wide_cb_lr0.0005` | `cnn_gap_wide` | `lr = 0.0005` | 96.71 % | 0.27 | 0.1108 | 97.63 % | +0.92 | within noise of `gap_wide_cb` (−0.07) |
 
 **Reading:**
-- `lr = 0.001` stays: `0.0005` is clearly worse, `0.002` is within noise and widens the gap.
+- `lr = 0.001` stays. On `cnn_gap`, `0.0005` is clearly worse and `0.002` is within noise and widens the gap. Because `cnn_gap_wide` was selected afterwards, the grid was repeated on it (rows 14–15): both `0.002` (−0.24 points) and `0.0005` (−0.07) are within noise of `0.001`, with a higher validation loss (0.1142 and 0.1108 versus 0.1037). So `0.001` is confirmed on the selected architecture, although the accuracy is flat around it (differences within noise).
 - Dropout 0.3 shrinks the gap (+1.20 → +0.47) but changes neither accuracy nor loss.
 - `gap_wide_cb` is within noise in accuracy (the +0.53 difference is about the size of the noise floor), but its validation loss is clearly lower and the two seeds agree almost exactly. By the tie-break rule it is selected. Cost: 405,002 parameters instead of 111,050 (still about 2.8× fewer than the baseline's 1,143,242) and a larger gap.
 - Further combinations (for example wide + `lr = 0.002`) were deliberately not tried: every extra choice made on the validation set makes the numbers slightly more optimistic.
@@ -103,4 +105,4 @@ Per-class F1 (every class improves; largest gains for `PermanentCrop` +0.081 and
 - Validation scores only; settings were chosen on the validation split, so every number is slightly optimistic. The unbiased estimate comes from the test split in Phase 5.
 - The search used 2 seeds per experiment; their std is a rough guide. The final comparison uses 3 fresh seeds.
 - The effect of callbacks is mostly the learning-rate decay; extra epochs alone were not separated.
-- Not run: Adagrad vs Adam on the new architecture (optional), BatchNorm with a decaying learning rate, and a deeper variant (`gap_deep`, removed from the code: `gap_wide` showed that extra capacity does not help at 40 epochs). Augmentation was not tuned by design (it is part of the baseline).
+- Not run: Adagrad vs Adam on the selected architecture (optional), BatchNorm with a decaying learning rate, and a deeper variant (`gap_deep`, removed from the code: `gap_wide` showed that extra capacity does not help at 40 epochs). Augmentation was not tuned by design (it is part of the baseline).

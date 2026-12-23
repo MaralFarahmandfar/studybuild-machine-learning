@@ -1,4 +1,7 @@
-tensorflow
+# Versions below were used for all Phase 2 and Phase 3 results (Kaggle, Python 3.13).
+tensorflow==2.21.0
+keras==3.13.2
+
 numpy
 pandas
 matplotlib>=3.9
