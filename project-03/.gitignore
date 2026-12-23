@@ -12,19 +12,14 @@ venv/
 env/
 
 # Dataset
-data/
-
+data/*
 !data/README.md
-
-# Model weights
-*.h5
-*.keras
-*.weights.h5
-*.ckpt
-
-# Results generated during experiments
-#results/figures/*
-!results/figures/.gitkeep
 
 # Environment files
 .env
+
+# Results
+results/*
+!results/figures
+!results/phase3_all_results.csv
+!results/experiment_results.md
