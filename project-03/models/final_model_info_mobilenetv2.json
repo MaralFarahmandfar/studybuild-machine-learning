@@ -1,0 +1,37 @@
+{
+  "arch": "mobilenetv2",
+  "optimizer_label": "Adam",
+  "optimizer": "Adam",
+  "optimizer_kwargs": {},
+  "learning_rate": 0.001,
+  "epochs": 60,
+  "epochs_run_per_seed": {
+    "100": 50,
+    "101": 47,
+    "102": 49
+  },
+  "callbacks_key": "rlrop3_es8",
+  "primary_seed": 100,
+  "seeds": [
+    100,
+    101,
+    102
+  ],
+  "val_accuracy_per_seed": {
+    "100": 0.9469,
+    "101": 0.9479,
+    "102": 0.9474
+  },
+  "val_accuracy_mean": 0.9474074244499207,
+  "val_accuracy_std": 0.0004938244819641113,
+  "last_k": 3,
+  "val_accuracy_lastk_per_seed": {
+    "100": 0.9472,
+    "101": 0.9469,
+    "102": 0.9475
+  },
+  "val_accuracy_lastk_mean": 0.9471879402796427,
+  "val_accuracy_lastk_std": 0.0002890377164249897,
+  "model_path": "models/final_model_mobilenetv2.keras",
+  "note": "Hyper-parameters were chosen on the validation split, so these scores are slightly optimistic. The unbiased estimate comes from the test split (Phase 5)."
+}

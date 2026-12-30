@@ -106,3 +106,74 @@ Per-class F1 (every class improves; largest gains for `PermanentCrop` +0.081 and
 - The search used 2 seeds per experiment; their std is a rough guide. The final comparison uses 3 fresh seeds.
 - The effect of callbacks is mostly the learning-rate decay; extra epochs alone were not separated.
 - Not run: Adagrad vs Adam on the selected architecture (optional), BatchNorm with a decaying learning rate, and a deeper variant (`gap_deep`, removed from the code: `gap_wide` showed that extra capacity does not help at 40 epochs). Augmentation was not tuned by design (it is part of the baseline).
+
+<!-- phase5:start -->
+## Phase 5: test set evaluation
+
+| model | accuracy | precision | recall | f1 | errors | parameters |
+| --- | --- | --- | --- | --- | --- | --- |
+| Baseline CNN | 0.9321 | 0.9320 | 0.9309 | 0.9311 | 275 | 1143242 |
+| Improved CNN | 0.9654 | 0.9643 | 0.9649 | 0.9645 | 140 | 405002 |
+| MobileNetV2 frozen | 0.9459 | 0.9440 | 0.9445 | 0.9441 | 219 | 2270794 |
+| MobileNetV2 fine-tuned | 0.9605 | 0.9585 | 0.9594 | 0.9589 | 160 | 2270794 |
+
+Precision, recall and F1 are macro averages. One model per approach (seed 100), 4050 test images.
+Highest test macro F1: **Improved CNN** (0.9645).
+
+Hardest class by F1: Baseline CNN: PermanentCrop (0.881), Improved CNN: Highway (0.944), MobileNetV2 frozen: Highway (0.897), MobileNetV2 fine-tuned: Highway (0.926).
+
+### Most frequent mistakes
+
+**Baseline CNN**
+
+| true | predicted | count |
+| --- | --- | --- |
+| PermanentCrop | HerbaceousVegetation | 29 |
+| River | Highway | 17 |
+| AnnualCrop | PermanentCrop | 17 |
+| Residential | Industrial | 15 |
+| HerbaceousVegetation | PermanentCrop | 12 |
+
+**Improved CNN**
+
+| true | predicted | count |
+| --- | --- | --- |
+| PermanentCrop | HerbaceousVegetation | 11 |
+| HerbaceousVegetation | PermanentCrop | 10 |
+| River | Highway | 9 |
+| Highway | River | 8 |
+| AnnualCrop | PermanentCrop | 8 |
+
+**MobileNetV2 frozen**
+
+| true | predicted | count |
+| --- | --- | --- |
+| River | Highway | 23 |
+| Highway | River | 18 |
+| PermanentCrop | HerbaceousVegetation | 15 |
+| AnnualCrop | PermanentCrop | 14 |
+| HerbaceousVegetation | PermanentCrop | 11 |
+
+**MobileNetV2 fine-tuned**
+
+| true | predicted | count |
+| --- | --- | --- |
+| River | Highway | 15 |
+| Highway | River | 15 |
+| AnnualCrop | PermanentCrop | 10 |
+| PermanentCrop | HerbaceousVegetation | 10 |
+| HerbaceousVegetation | PermanentCrop | 9 |
+
+### Observations
+
+- Improved CNN achieved the best overall performance,
+outperforming all other models in accuracy, precision, recall,
+and F1-score while producing the fewest errors.
+MobileNetV2 fine-tuned showed competitive results,
+with a clear improvement over its frozen version.
+Overall, Improved CNN offered the best balance between
+classification performance and computational efficiency,
+using considerably fewer parameters.
+
+Per-class values: `results/per_class_metrics.csv`. Figures: `results/figures/test_*.png`.
+<!-- phase5:end -->
