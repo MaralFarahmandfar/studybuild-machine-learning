@@ -6,9 +6,9 @@
   "learning_rate": 0.001,
   "epochs": 60,
   "epochs_run_per_seed": {
-    "100": 58,
-    "101": 49,
-    "102": 56
+    "100": 55,
+    "101": 56,
+    "102": 60
   },
   "callbacks_key": "rlrop3_es8",
   "primary_seed": 100,
@@ -18,20 +18,20 @@
     102
   ],
   "val_accuracy_per_seed": {
-    "100": 0.9677,
-    "101": 0.9681,
-    "102": 0.9689
+    "100": 0.9696,
+    "101": 0.9689,
+    "102": 0.9677
   },
-  "val_accuracy_mean": 0.9682304660479227,
-  "val_accuracy_std": 0.0006213663902002196,
+  "val_accuracy_mean": 0.9687242905298868,
+  "val_accuracy_std": 0.0009978814836716198,
   "last_k": 3,
   "val_accuracy_lastk_per_seed": {
-    "100": 0.9678,
-    "101": 0.9688,
-    "102": 0.9692
+    "100": 0.97,
+    "101": 0.9693,
+    "102": 0.9677
   },
-  "val_accuracy_lastk_mean": 0.9686145451333789,
-  "val_accuracy_lastk_std": 0.0007190862727352735,
+  "val_accuracy_lastk_mean": 0.9689712060822382,
+  "val_accuracy_lastk_std": 0.0011870035720272665,
   "model_path": "models/final_model_cnn_gap_wide.keras",
   "note": "Hyper-parameters were chosen on the validation split, so these scores are slightly optimistic. The unbiased estimate comes from the test split (Phase 5)."
 }

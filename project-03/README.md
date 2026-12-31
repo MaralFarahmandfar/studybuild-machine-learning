@@ -25,7 +25,7 @@ Rather than training a single model, this repository compares multiple architect
 | **Phase 1** | **Data Analysis & Dataset Preparation** — Download, split, validate, EDA, preprocessing, and DataLoaders | ✅ Completed |
 | **Phase 2** | **CNN Architecture (Baseline)** — Build the baseline CNN from scratch in Keras 3, search optimizer / learning rate / epochs, train and analyse the final model | ✅ Completed |
 | **Phase 3** | **Model Optimization** — Overfitting / underfitting analysis, Dropout, Batch Normalization, `GlobalAveragePooling2D` head and wider filters, learning-rate re-check, callbacks (`ReduceLROnPlateau` + `EarlyStopping`) | ✅ Completed |
-| **Phase 4** | **Transfer Learning** — Pre-trained MobileNetV2 (frozen base + fine-tuning) | 🔜 Next |
+| **Phase 4** | **Transfer Learning** — Pre-trained MobileNetV2 (frozen base + fine-tuning) | ✅ Completed |
 | **Phase 5** | **Evaluation & Documentation** — Accuracy, Precision, Recall, F1, confusion matrices, and error analysis on the test split | ⏳ Planned |
 
 ---
@@ -97,6 +97,7 @@ A GPU is strongly recommended: the full search trains about **30 networks (≈ 3
 notebooks/01_data_exploration.ipynb     # Phase 1
 notebooks/02_cnn_baseline.ipynb         # Phase 2 (runs on Kaggle: it clones the branch using a GITHUB_TOKEN secret)
 notebooks/03_cnn_optimization.ipynb     # Phase 3 (also runs on Kaggle; finished runs are cached, so an interrupted session can resume)
+notebooks/04_transfer_learning.ipynb     # Phase 4: MobileNetV2 frozen feature extractor and fine-tuning
 ```
 
 ### 5. Reload the Final Models
@@ -505,33 +506,85 @@ Both models are evaluated with the same protocol on the same fresh seeds. The fi
 
 ---
 
-## 🔜 Next Step — Phase 4: Transfer Learning (Handoff for Next Contributor)
+## ✅ Phase 4: Transfer Learning (Completed)
 
-> **Note to the next contributor:** Phases 1–3 are complete. Please build **Phase 4** (pre-trained MobileNetV2, frozen base + fine-tuning) on top of `src/train.py` and **update this `README.md`** when you finish.
+**Goal:** compare the optimized CNNs built from scratch with a pre-trained MobileNetV2, and measure the effect of individual design choices under controlled validation experiments.  
+**Notebook:** `notebooks/04_transfer_learning.ipynb`
 
-### Ready-to-Use Inputs
-```python
-from train import get_loaders, load_final_model, Train_Final_Model, Evaluate_Final_Model
+### 1. Experimental Protocol
 
-train_loader, val_loader, train, val = get_loaders(batch_size=32)   # test split is never returned
-baseline, base_info = load_final_model()                            # Phase 2 baseline
-optimized, opt_info = load_final_model("cnn_gap_wide")              # Phase 3 optimized model
-```
-- **Models to beat:** the Phase 2 baseline (`0.9320 ± 0.0022`, mean of the last 3 epochs over 3 seeds) and the Phase 3 model (`0.9686 ± 0.0007`).
-- **Same protocol:** compare with the same fairness rules (same seeds, mean of the last 3 epochs, noise floor ≈ 0.45 points, ties broken by validation loss) and the same fresh seeds `100, 101, 102` for the final comparison.
-- **Architectures and callbacks:** pass a model builder with `build_fn=` and a unique `arch=` name; pass callbacks with `callbacks_fn=` (a factory, because callbacks are stateful) and a descriptive `callbacks_key=`. Both are part of the cache key and of the saved file names. Use `EarlyStopping(restore_best_weights=False)` so scores stay comparable.
-- **Input pipeline:** the images are `64 × 64` and normalized with the Phase 1 training-set statistics. A pre-trained network expects its own preprocessing and possibly another input size: decide this explicitly and document it, because it changes the data the model sees.
+- Experiments 1–4 (depth, regularization, augmentation, and optimizer): seeds `42, 43`, 23 epochs, constant learning rate, changing one factor at a time.
+- Transfer comparison: fresh seeds `100, 101, 102`, with `ReduceLROnPlateau` + `EarlyStopping`.
+- Ranking score = **mean of the last 3 epochs** on the **validation** split.
+- The test split remains untouched and reserved for Phase 5.
 
-### Phase 4 Checklist
-- [ ] Build MobileNetV2 as a frozen feature extractor and train the new classifier head
-- [ ] Fine-tune the top layers with a smaller learning rate
-- [ ] Compare with the Phase 2 baseline and the Phase 3 model under the same protocol
-- [ ] Keep `test_loader` untouched until Phase 5
-- [ ] **Update this `README.md`:** mark Phase 4 as `✅ Completed`, update the directory structure, and fill in the Phase 4 results section
+### 2. MobileNetV2 Setup
+
+- **Preprocessing:** resize images from `64 × 64` to `160 × 160` and scale pixel values to `[-1, 1]`.
+- **Augmentation:** applied to training data only.
+- **Frozen stage:** freeze the ImageNet-pre-trained MobileNetV2 base and train a new classification head consisting of `GlobalAveragePooling2D`, `Dropout(0.2)`, and a 10-class `Dense` layer with softmax. Optimizer: Adam, `lr = 0.001`, up to 60 epochs.
+- **Fine-tuning:** unfreeze the last 30 layers of the MobileNetV2 base while keeping Batch Normalization layers frozen. Optimizer: Adam, `lr = 0.00001`, up to 20 epochs.
+
+### 3. Controlled Experiments (Validation Split)
+
+| Group | Experiment | Val. accuracy | Val. loss | Parameters | Seeds |
+| :--- | :--- | :---: | :---: | ---: | :---: |
+| Depth | 2 blocks (GAP head) | 88.01 % | 0.339 | 29,002 | 2 |
+| Depth | 3 blocks (GAP head) | 93.39 % | 0.196 | 111,050 | 2 |
+| Depth | 4 blocks (GAP head) | 93.95 % | 0.188 | 422,602 | 2 |
+| Regularization | Baseline | 93.46 % | 0.205 | 1,143,242 | 2 |
+| Regularization | Dropout (dense) | 92.88 % | 0.227 | 1,143,242 | 2 |
+| Regularization | Dropout (conv + dense) | 91.16 % | 0.273 | 1,143,242 | 2 |
+| Regularization | Batch Normalization | 90.64 % | 0.289 | 1,143,914 | 2 |
+| Augmentation | With augmentation | 93.46 % | 0.205 | 1,143,242 | 2 |
+| Augmentation | Without augmentation | 89.83 % | 0.609 | 1,143,242 | 2 |
+| Optimizer | Adam (`lr = 0.001`) | 93.46 % | 0.205 | 1,143,242 | 2 |
+| Optimizer | SGD (`lr = 0.1`) | 91.23 % | 0.275 | 1,143,242 | 2 |
+| Optimizer | SGD + momentum (`lr = 0.01`) | 90.99 % | 0.280 | 1,143,242 | 2 |
+| Transfer | CNN (`cnn_gap_wide`) | **96.90 %** | **0.105** | 405,002 | 3 |
+| Transfer | MobileNetV2 (frozen) | 94.72 % | 0.168 | 2,270,794 | 3 |
+| Transfer | MobileNetV2 (fine-tuned) | 95.73 % | 0.135 | 2,270,794 | 3 |
+
+### 4. Key Findings
+
+- **Depth:** increasing the CNN from 2 to 3 convolutional blocks improves validation accuracy by about **5.4 percentage points** (`88.01 % → 93.39 %`). Adding a fourth block gives a smaller gain of about **0.6 points** (`93.39 % → 93.95 %`), with a substantial increase in parameters.
+- **Regularization:** in this setup, `Dropout` before the dense output did not improve validation accuracy; convolutional + dense Dropout and Batch Normalization performed worse than the baseline. These results do not show that the methods are universally ineffective; their effect depends on the architecture and training setup.
+- **Augmentation:** removing training augmentation reduced validation accuracy by **3.63 percentage points** (`93.46 % → 89.83 %`) and increased validation loss (`0.205 → 0.609`). The train/validation accuracy gap also grew from `0.014` to `0.090`, indicating weaker generalization without augmentation.
+- **Optimizer:** Adam (`lr = 0.001`) outperformed the tested SGD (`lr = 0.1`) and SGD + momentum (`lr = 0.01`) configurations. SGD may not be fully tuned because its best learning rate was at the edge of the tested grid.
+- **Transfer learning:** fine-tuning improved MobileNetV2 validation accuracy by about **1.01 percentage points** over the frozen model (`94.72 % → 95.73 %`) and reduced validation loss (`0.168 → 0.135`).
+- **Overall comparison:** the optimized `cnn_gap_wide` CNN achieved the highest validation accuracy (`96.90 %`) and lowest validation loss (`0.105`). In this experiment, the pre-trained MobileNetV2 did not outperform the smaller CNN built for EuroSAT.
+
+### 5. Final Transfer Comparison
+
+The final comparison used three seeds (`100, 101, 102`) and the mean of the last 3 validation epochs:
+
+| Model | Val. accuracy | Val. loss | Parameters |
+| :--- | :---: | :---: | ---: |
+| **CNN (`cnn_gap_wide`)** | **96.90 %** | **0.105** | **405,002** |
+| MobileNetV2 (frozen) | 94.72 % | 0.168 | 2,270,794 |
+| MobileNetV2 (fine-tuned) | 95.73 % | 0.135 | 2,270,794 |
+
+Fine-tuning recovered part of the performance gap between the frozen MobileNetV2 and the CNN, but the CNN remained ahead by about **1.17 percentage points** in validation accuracy and used substantially fewer parameters.
+
+### 6. Limitations & Notes
+
+- The original EuroSAT images are `64 × 64`; MobileNetV2 inputs were upscaled to `160 × 160`. Upscaling does not add new image detail.
+- Only one fine-tuning depth was tested: the last 30 base layers were unfrozen.
+- Fine-tuning was limited to 20 epochs, so a longer or differently scheduled run might produce a different result.
+- The best tested SGD learning rate was at the edge of its search grid; SGD may be under-tuned.
+- All Phase 4 scores are **validation** scores. The test split has not been used, so these results are not an unbiased final test estimate.
+
+### 7. Phase 4 Deliverables
+
+| Artifact | Location |
+| :--- | :--- |
+| Notebook with experiments and outputs | `notebooks/04_transfer_learning.ipynb` |
+| Optimized CNN used in the comparison | `models/final_model_cnn_gap_wide.keras` |
+| Experiment results | Phase 4 results reported in this section |
 
 ---
 
 ## ⏳ Upcoming Phases *(To Be Updated as Completed)*
 
-- **Phase 4 — Transfer Learning:** *TBD (MobileNetV2 frozen feature extractor + fine-tuning)*
+- **Phase 4 — Transfer Learning:** ✅ Completed (MobileNetV2 frozen feature extractor + fine-tuning)
 - **Phase 5 — Final Evaluation & Comparison:** *TBD (Test-set Accuracy, Precision, Recall, F1-score, confusion matrices, and misclassified sample analysis across all models)*
